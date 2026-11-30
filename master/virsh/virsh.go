@@ -3,6 +3,7 @@ package virsh
 import (
 	"512SvMan/protocol"
 	"context"
+	"time"
 
 	grpcVirsh "github.com/Maruqes/512SvMan/api/proto/virsh"
 	"google.golang.org/grpc"
@@ -425,6 +426,18 @@ func SetHyperV(conn *grpc.ClientConn, vmName string, hyperV bool) (*grpcVirsh.Hy
 		return nil, err
 	}
 	return resp, nil
+}
+
+func GetTPM(conn *grpc.ClientConn, vmName string) (*grpcVirsh.TPMResponse, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return grpcVirsh.NewSlaveVirshServiceClient(conn).GetTPM(ctx, &grpcVirsh.GetVmByNameRequest{Name: vmName})
+}
+
+func SetTPM(conn *grpc.ClientConn, vmName string, enabled bool) (*grpcVirsh.TPMResponse, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	return grpcVirsh.NewSlaveVirshServiceClient(conn).SetTPM(ctx, &grpcVirsh.SetTPMRequest{VmName: vmName, Enabled: enabled})
 }
 
 func ApplyCPUPinningGRPC(conn *grpc.ClientConn, req *grpcVirsh.CPUPinningRequest) error {

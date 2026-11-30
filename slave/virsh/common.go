@@ -1013,6 +1013,7 @@ func GetVMByName(name string) (*grpcVirsh.Vm, error) {
 		machineType string
 		kvmHidden   bool
 		hyperV      bool
+		tpm         bool
 	)
 	if xmlDesc != "" {
 		if p, err := vncPortFromDomainXML(xmlDesc); err != nil {
@@ -1043,6 +1044,7 @@ func GetVMByName(name string) (*grpcVirsh.Vm, error) {
 		machineType = extractMachineTypeFromDomainXML(xmlDesc)
 		kvmHidden = extractKVMHiddenFromDomainXML(xmlDesc)
 		hyperV = extractHyperVEnabledFromDomainXML(xmlDesc)
+		tpm, _ = extractTPMFromDomainXML(xmlDesc)
 	}
 
 	var usedMemMB int32
@@ -1117,6 +1119,7 @@ func GetVMByName(name string) (*grpcVirsh.Vm, error) {
 		MachineType:          machineType,
 		KVMHidden:            kvmHidden,
 		HyperVEnabled:        hyperV,
+		TPMEnabled:           tpm,
 	}
 	return info, nil
 }
@@ -1214,6 +1217,7 @@ func GetAllVMs() ([]*grpcVirsh.Vm, []string, error) {
 			machineType := ""
 			kvmHidden := false
 			hyperV := false
+			tpm := false
 			if xmlDesc != "" {
 				if p, err := vncPortFromDomainXML(xmlDesc); err != nil {
 					warns = append(warns, fmt.Sprintf("%s: parse vnc port: %v", name, err))
@@ -1245,6 +1249,7 @@ func GetAllVMs() ([]*grpcVirsh.Vm, []string, error) {
 				machineType = extractMachineTypeFromDomainXML(xmlDesc)
 				kvmHidden = extractKVMHiddenFromDomainXML(xmlDesc)
 				hyperV = extractHyperVEnabledFromDomainXML(xmlDesc)
+				tpm, _ = extractTPMFromDomainXML(xmlDesc)
 				if parsedCPUs, parsedMemMB, err := definedResourcesFromDomainXML(xmlDesc); err != nil {
 					warns = append(warns, fmt.Sprintf("%s: defined resources: %v", name, err))
 				} else {
@@ -1284,6 +1289,7 @@ func GetAllVMs() ([]*grpcVirsh.Vm, []string, error) {
 			info.MachineType = machineType
 			info.KVMHidden = kvmHidden
 			info.HyperVEnabled = hyperV
+			info.TPMEnabled = tpm
 			if diskInfo != nil {
 				info.AllocatedGb = int32(diskInfo.AllocatedGB)
 			} else {

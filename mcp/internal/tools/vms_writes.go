@@ -289,6 +289,22 @@ func defineSetVMHyperv(api VMsAPI, gate *safety.Gate, store vmsafety.Store) Tool
 	})
 }
 
+// Disabling removes the <tpm> device only; the host keeps the swtpm state, so this is not a delete tool.
+func defineSetVMTPM(api VMsAPI, gate *safety.Gate, store vmsafety.Store) ToolDefinition {
+	return addVMWrite(api, gate, store, vmTool("set_vm_tpm", "POST", "/virsh/tpm/{vm_name}", "Add or remove an emulated TPM 2.0 (swtpm); guest must be shut off. Disabling keeps TPM state on the host; suspend BitLocker first. VMs with a vTPM cannot be migrated, cloned or backed up. A private prior-state record is saved before mutation. No automatic rollback."), api.SetVMTPM, func(ctx context.Context, in client.VMTPMInput) (string, map[string]json.RawMessage, error) {
+		snapshots, err := vmSnapshotDomain(ctx, api, in.VMName, "")
+		if err != nil {
+			return "", nil, err
+		}
+		if err = vmExtraSnapshot(ctx, snapshots, "setting", "GetVMTPM", func(ctx context.Context) (json.RawMessage, error) {
+			return api.GetVMTPM(ctx, client.VMNameInput{VMName: in.VMName})
+		}); err != nil {
+			return "", nil, err
+		}
+		return in.VMName, snapshots, nil
+	})
+}
+
 func defineSetVMMachineType(api VMsAPI, gate *safety.Gate, store vmsafety.Store) ToolDefinition {
 	return addVMWrite(api, gate, store, vmTool("set_vm_machine_type", "POST", "/virsh/machine_type/{vm_name}", "Replace guest machine type; guest must be shut off. A private prior-state record is saved before mutation. No automatic rollback."), api.SetVMMachineType, func(ctx context.Context, in client.VMMachineTypeInput) (string, map[string]json.RawMessage, error) {
 		snapshots, err := vmSnapshotDomain(ctx, api, in.VMName, "")

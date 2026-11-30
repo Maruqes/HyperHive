@@ -69,6 +69,20 @@ func (api configuredAPI) GetVMKVM(ctx context.Context, in client.VMNameInput) (j
 	}
 	return c.GetVMKVM(ctx, in)
 }
+func (api configuredAPI) GetVMTPM(ctx context.Context, in client.VMNameInput) (json.RawMessage, error) {
+	c, err := client.New(client.Config{BaseURL: api.cfg.BaseURL, Token: api.cfg.MCPToken})
+	if err != nil {
+		return nil, err
+	}
+	return c.GetVMTPM(ctx, in)
+}
+func (api configuredAPI) SetVMTPM(ctx context.Context, in client.VMTPMInput) (json.RawMessage, error) {
+	c, err := client.New(client.Config{BaseURL: api.cfg.BaseURL, Token: api.cfg.MCPToken})
+	if err != nil {
+		return nil, err
+	}
+	return c.SetVMTPM(ctx, in)
+}
 func (api configuredAPI) GetVMHyperV(ctx context.Context, in client.VMNameInput) (json.RawMessage, error) {
 	c, err := client.New(client.Config{BaseURL: api.cfg.BaseURL, Token: api.cfg.MCPToken})
 	if err != nil {

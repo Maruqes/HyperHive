@@ -240,6 +240,9 @@ func (v *VirshService) BackupVM(ctx context.Context, vmName string, nfsID int, a
 		sendImportantNotification("BackupVM: VM not found", err)
 		return err
 	}
+	if err := refuseVTPM(vm); err != nil {
+		return err
+	}
 
 	backup, err := prepareBackup(ctx, vmName, nfsID, automatic)
 	if err != nil {

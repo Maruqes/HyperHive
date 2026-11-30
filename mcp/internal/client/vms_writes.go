@@ -58,6 +58,13 @@ type VMHyperVInput struct {
 	VMName string `json:"vm_name"`
 	VMHyperVSettings
 }
+type VMTPMSettings struct {
+	Enabled bool `json:"enabled"`
+}
+type VMTPMInput struct {
+	VMName string `json:"vm_name"`
+	VMTPMSettings
+}
 type VMMachineTypeSettings struct {
 	MachineType string `json:"machine_type"`
 }
@@ -228,6 +235,8 @@ func ValidateVMWrite(input any) error {
 		return ValidateVMName(in.VMName)
 	case VMHyperVInput:
 		return ValidateVMName(in.VMName)
+	case VMTPMInput:
+		return ValidateVMName(in.VMName)
 	case VMMachineTypeInput:
 		if err := nonblank(in.MachineType); err != nil {
 			return err
@@ -395,6 +404,19 @@ func (c *Client) SetVMHyperV(ctx context.Context, in VMHyperVInput) (json.RawMes
 		return nil, err
 	}
 	if err = ValidateVMResponse("GetVMHyperV", raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+func (c *Client) SetVMTPM(ctx context.Context, in VMTPMInput) (json.RawMessage, error) {
+	if err := ValidateVMWrite(in); err != nil {
+		return nil, err
+	}
+	raw, err := c.vmJSON(ctx, "POST", "/virsh/tpm/"+url.PathEscape(in.VMName), in.VMTPMSettings)
+	if err != nil {
+		return nil, err
+	}
+	if err = ValidateVMResponse("GetVMTPM", raw); err != nil {
 		return nil, err
 	}
 	return raw, nil

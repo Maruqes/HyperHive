@@ -153,8 +153,12 @@ func monitorConnection(conn *grpc.ClientConn) {
 			logger.Info("connection state idle; forcing connect", "state", state.String())
 			conn.Connect()
 		case connectivity.TransientFailure:
-			restartOnConnectionLoss(conn, "connection_state_transient_failure", nil)
-			return
+			// gRPC reconnects by itself; only restart if it cannot recover within the grace period.
+			if !waitForReady(conn, 60*time.Second) {
+				restartOnConnectionLoss(conn, "connection_not_recovered", nil)
+				return
+			}
+			continue
 		case connectivity.Shutdown:
 			restartOnConnectionLoss(conn, "connection_state_shutdown", nil)
 			return
@@ -169,19 +173,43 @@ func monitorConnection(conn *grpc.ClientConn) {
 	}
 }
 
+func waitForReady(conn *grpc.ClientConn, grace time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	for state := conn.GetState(); state != connectivity.Ready; state = conn.GetState() {
+		if state == connectivity.Shutdown {
+			return false
+		}
+		if state == connectivity.Idle {
+			conn.Connect()
+		}
+		if !conn.WaitForStateChange(ctx, state) {
+			return false
+		}
+	}
+	return true
+}
+
 // pinga todas as conexoes slave -> master (master server)
 func PingMaster(conn *grpc.ClientConn) {
 	ticker := time.NewTicker(time.Duration(env512.PingInterval) * time.Second)
 	defer ticker.Stop()
 
+	h := pb.NewProtocolServiceClient(conn)
+	failures := 0
 	for {
-		h := pb.NewProtocolServiceClient(conn)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_, err := h.Notify(ctx, &pb.NotifyRequest{Text: "Ping do Slave"})
 		cancel()
 		if err != nil {
-			restartOnConnectionLoss(conn, "ping_master_failed", err)
-			return
+			failures++
+			logger.Warn("ping master failed", "attempt", failures, "error", err)
+			if failures >= 3 {
+				restartOnConnectionLoss(conn, "ping_master_failed", err)
+				return
+			}
+		} else {
+			failures = 0
 		}
 		<-ticker.C
 	}

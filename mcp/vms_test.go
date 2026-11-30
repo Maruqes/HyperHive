@@ -32,6 +32,7 @@ var vmReadCases = []vmReadCase{
 	{"get_vm_ballooning", "/virsh/ballooning/guest", "", "", `{}`, map[string]any{"vm_name": "guest"}},
 	{"get_vm_hugepages", "/virsh/hugepages/guest", "", "", `{}`, map[string]any{"vm_name": "guest"}},
 	{"get_vm_kvm", "/virsh/kvm/guest", "", "", `{"vm_name":"guest","hidden":false}`, map[string]any{"vm_name": "guest"}},
+	{"get_vm_tpm", "/virsh/tpm/guest", "", "", `{"vm_name":"guest","enabled":true,"model":"tpm-crb"}`, map[string]any{"vm_name": "guest"}},
 	{"get_vm_hyperv", "/virsh/hyperv/guest", "", "", `{"vm_name":"guest","hyperv":false}`, map[string]any{"vm_name": "guest"}},
 	{"get_vm_cpu_pinning", "/virsh/cpupinning/guest", "", "", `{"hasPinning":false,"pins":[],"rangeStart":0,"rangeEnd":0,"hyperThreading":false,"socketId":0,"emulatorCpuset":""}`, map[string]any{"vm_name": "guest"}},
 	{"list_vm_machine_types", "/virsh/machine_types/host", "", "", `{"machine_types":["pc-q35"]}`, map[string]any{"machine_name": "host"}},

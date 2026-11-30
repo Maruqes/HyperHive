@@ -38,31 +38,38 @@ var (
 func init() {
 	connections = make([]*ConnectionsStruct, 0)
 }
-func tryRestoreConnection(addr, machine string) bool {
-	// If a fresh connection already exists, skip restoration attempts.
-	if existing := GetConnectionByAddr(addr); existing != nil {
-		return true
-	}
 
-	for attempt := 0; attempt < 3; attempt++ {
-		if err := NewSlaveConnection(addr, machine); err == nil {
-			log.Printf("reconnected slave %s (%s) on attempt %d", machine, addr, attempt+1)
-			return true
-		} else {
-			log.Printf("reconnect attempt %d for slave %s failed: %v", attempt+1, addr, err)
-			if attempt < 2 {
-				time.Sleep(2 * time.Second)
-				if existing := GetConnectionByAddr(addr); existing != nil {
-					return true
-				}
-			}
+// tryRestoreConnection retries forever with backoff until the slave is back,
+// either because this dial succeeds or because the slave re-registered itself.
+func tryRestoreConnection(addr, machine string) {
+	delay := 2 * time.Second
+	for attempt := 1; ; attempt++ {
+		if GetConnectionByAddr(addr) != nil || GetConnectionByMachineName(machine) != nil {
+			return
+		}
+		err := NewSlaveConnection(addr, machine)
+		if err == nil {
+			log.Printf("reconnected slave %s (%s) on attempt %d", machine, addr, attempt)
+			return
+		}
+		log.Printf("reconnect attempt %d for slave %s failed: %v (next in %s)", attempt, addr, err, delay)
+		time.Sleep(delay)
+		if delay < time.Minute {
+			delay *= 2
 		}
 	}
-	return false
 }
+
+// checking dedupes health checks per addr so pings and restores never overlap.
+var checking sync.Map
 
 // removes conn if it is really down
 func CheckConnectionStateRemove(connection ConnectionsStruct) {
+	if _, busy := checking.LoadOrStore(connection.Addr, struct{}{}); busy {
+		return
+	}
+	defer checking.Delete(connection.Addr)
+
 	if connection.Connection == nil {
 		log.Printf("connection for slave %s is nil, removing", connection.Addr)
 		removed := removeConnection(connection.Addr, connection.MachineName, connection.EntryTime)
@@ -71,8 +78,8 @@ func CheckConnectionStateRemove(connection ConnectionsStruct) {
 				log.Printf("error closing removed connection: %v", err)
 			}
 		}
-		if removed != nil && !tryRestoreConnection(connection.Addr, connection.MachineName) {
-			log.Printf("failed to recreate connection for slave %s after 3 attempts", connection.Addr)
+		if removed != nil {
+			tryRestoreConnection(connection.Addr, connection.MachineName)
 		}
 		return
 	}
@@ -97,25 +104,16 @@ func CheckConnectionStateRemove(connection ConnectionsStruct) {
 			log.Printf("error closing removed connection: %v", err)
 		}
 	}
-	if removed != nil && !tryRestoreConnection(connection.Addr, connection.MachineName) {
-		log.Printf("failed to recreate connection for slave %s after 3 attempts", connection.Addr)
+	if removed != nil {
+		tryRestoreConnection(connection.Addr, connection.MachineName)
 	}
 }
 
 // pinga todas as conexoes master -> slave (slave server)
+// Each slave is checked in its own goroutine so one dead slave cannot stall the others.
 func PingAllSlaves() {
 	for _, c := range GetConnectionsSnapshot() {
-		if c.Connection == nil {
-			CheckConnectionStateRemove(c)
-			continue
-		}
-		err := PingSlave(c.Connection, c.MachineName)
-		if err != nil {
-			log.Printf("could not notify slave %s: %v", c.Addr, err)
-			CheckConnectionStateRemove(c)
-			continue
-		}
-		markSlaveHealthy(c.Addr)
+		go CheckConnectionStateRemove(c)
 	}
 }
 
@@ -199,7 +197,7 @@ func (s *protocolServer) SetConnection(ctx context.Context, req *pb.SetConnectio
 	if err != nil {
 		return &pb.SetConnectionResponse{Ok: "Erro ao conectar ao slave"}, err
 	}
-	PingAllSlaves()
+	PingAllSlaves() // async: must not delay the slave's registration reply
 	return &pb.SetConnectionResponse{Ok: "OK do Master"}, nil
 }
 

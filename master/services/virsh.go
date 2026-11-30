@@ -405,6 +405,9 @@ func (v *VirshService) MigrateVm(ctx context.Context, originMachine string, dest
 	if vm.MachineName != originMachine {
 		return logErr(fmt.Errorf("VM %s is not running on origin machine %s", vmName, originMachine))
 	}
+	if err := refuseVTPM(vm); err != nil {
+		return logErr(err)
+	}
 
 	go func() {
 		ctxTimeout, cancel := context.WithTimeout(context.Background(), longTaskTimeout)
@@ -1482,6 +1485,60 @@ func (v *VirshService) SetHyperV(vmName string, hyperV bool) (*grpcVirsh.HyperVR
 	return resp, nil
 }
 
+func (v *VirshService) GetTPM(vmName string) (*grpcVirsh.TPMResponse, error) {
+	vmName = strings.TrimSpace(vmName)
+	if vmName == "" {
+		return nil, fmt.Errorf("vm name is required")
+	}
+	vm, err := v.GetVmByName(vmName)
+	if err != nil {
+		return nil, err
+	}
+	if vm == nil {
+		return nil, fmt.Errorf("vm %s does not exist", vmName)
+	}
+	slave := protocol.GetConnectionByMachineName(vm.MachineName)
+	if slave == nil || slave.Connection == nil {
+		return nil, fmt.Errorf("slave %s no connected", vm.MachineName)
+	}
+	return virsh.GetTPM(slave.Connection, vmName)
+}
+
+// SetTPM adds or removes an emulated TPM 2.0; the VM must be shut off.
+func (v *VirshService) SetTPM(vmName string, enabled bool) (*grpcVirsh.TPMResponse, error) {
+	vmName = strings.TrimSpace(vmName)
+	if vmName == "" {
+		return nil, fmt.Errorf("vm name is required")
+	}
+	vm, err := v.GetVmByName(vmName)
+	if err != nil {
+		return nil, err
+	}
+	if vm == nil {
+		return nil, fmt.Errorf("vm %s does not exist", vmName)
+	}
+	if vm.State != grpcVirsh.VmState_SHUTOFF {
+		return nil, fmt.Errorf("vm %s needs to be shutdown", vmName)
+	}
+	slave := protocol.GetConnectionByMachineName(vm.MachineName)
+	if slave == nil || slave.Connection == nil {
+		return nil, fmt.Errorf("slave %s no connected", vm.MachineName)
+	}
+	resp, err := virsh.SetTPM(slave.Connection, vmName, enabled)
+	if err != nil {
+		return nil, fmt.Errorf("failed to set vTPM for VM %s: %w", vmName, err)
+	}
+	return resp, nil
+}
+
+// refuseVTPM blocks operations that would silently drop the host-side swtpm state.
+func refuseVTPM(vm *grpcVirsh.Vm) error {
+	if vm != nil && vm.TPMEnabled {
+		return fmt.Errorf("vm %s has a vTPM; disable vTPM first (TPM state is not carried by this operation)", vm.Name)
+	}
+	return nil
+}
+
 func (v *VirshService) PauseVM(name string) error {
 	//find vm by name
 	exists, err := virsh.DoesVMExist(name)
@@ -1956,6 +2013,9 @@ func (v *VirshService) ColdMigrate(ctx context.Context, vmName string, destinati
 	if vm == nil {
 		return logErr(fmt.Errorf("vm %s does not exist", vmName))
 	}
+	if err := refuseVTPM(vm); err != nil {
+		return logErr(err)
+	}
 
 	if vm.State != grpcVirsh.VmState_SHUTOFF {
 		return logErr(fmt.Errorf("vm %s needs to be shutdown", vmName))
@@ -2039,6 +2099,9 @@ func (v *VirshService) CloneVM(ctx context.Context, vmName string, newName strin
 
 	if vm == nil {
 		return logErr(fmt.Errorf("vm %s does not exist", vmName))
+	}
+	if err := refuseVTPM(vm); err != nil {
+		return logErr(err)
 	}
 
 	newName = strings.TrimSpace(newName)

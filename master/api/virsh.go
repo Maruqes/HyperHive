@@ -1120,6 +1120,53 @@ func getHyperV(w http.ResponseWriter, r *http.Request) {
 	w.Write(data)
 }
 
+type tpmJSON struct {
+	VMName  string `json:"vm_name"`
+	Enabled bool   `json:"enabled"`
+	Model   string `json:"model"`
+}
+
+func getTPM(w http.ResponseWriter, r *http.Request) {
+	vmName := chi.URLParam(r, "vm_name")
+	if vmName == "" {
+		http.Error(w, "vm_name is required", http.StatusBadRequest)
+		return
+	}
+	resp, err := (&services.VirshService{}).GetTPM(vmName)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(tpmJSON{VMName: resp.VmName, Enabled: resp.Enabled, Model: resp.Model})
+}
+
+func setTPM(w http.ResponseWriter, r *http.Request) {
+	vmName := chi.URLParam(r, "vm_name")
+	if vmName == "" {
+		http.Error(w, "vm_name is required", http.StatusBadRequest)
+		return
+	}
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid request body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.Enabled == nil {
+		http.Error(w, "enabled is required", http.StatusBadRequest)
+		return
+	}
+	resp, err := (&services.VirshService{}).SetTPM(vmName, *req.Enabled)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(tpmJSON{VMName: resp.VmName, Enabled: resp.Enabled, Model: resp.Model})
+}
+
 func setHyperV(w http.ResponseWriter, r *http.Request) {
 	vmName := chi.URLParam(r, "vm_name")
 	if vmName == "" {
@@ -2607,6 +2654,8 @@ func setupVirshAPI(r chi.Router) chi.Router {
 		r.Post("/kvm/{vm_name}", setKVMHidden)
 		r.Get("/hyperv/{vm_name}", getHyperV)
 		r.Post("/hyperv/{vm_name}", setHyperV)
+		r.Get("/tpm/{vm_name}", getTPM)
+		r.Post("/tpm/{vm_name}", setTPM)
 
 		//cpu pinning
 		r.Post("/cpupinning/{vm_name}", setCPUPinning)

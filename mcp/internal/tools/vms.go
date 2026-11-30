@@ -50,6 +50,7 @@ type VMsAPI interface {
 	SetVMHugePages(context.Context, client.VMEnableInput) (json.RawMessage, error)
 	SetVMKVM(context.Context, client.VMKVMInput) (json.RawMessage, error)
 	SetVMHyperV(context.Context, client.VMHyperVInput) (json.RawMessage, error)
+	SetVMTPM(context.Context, client.VMTPMInput) (json.RawMessage, error)
 	SetVMMachineType(context.Context, client.VMMachineTypeInput) (json.RawMessage, error)
 	SetVMNetwork(context.Context, client.VMNetworkInput) (json.RawMessage, error)
 	SetVMVNCPassword(context.Context, client.VMVNCPasswordInput) (json.RawMessage, error)
@@ -70,6 +71,7 @@ type VMsAPI interface {
 	GetVMHugePages(context.Context, client.VMNameInput) (json.RawMessage, error)
 	GetVMKVM(context.Context, client.VMNameInput) (json.RawMessage, error)
 	GetVMHyperV(context.Context, client.VMNameInput) (json.RawMessage, error)
+	GetVMTPM(context.Context, client.VMNameInput) (json.RawMessage, error)
 	GetVMCPUPinning(context.Context, client.VMNameInput) (json.RawMessage, error)
 	ListVMMachineTypes(context.Context, client.VMHostInput) (json.RawMessage, error)
 	GetVMCPUTopology(context.Context, client.VMHostInput) (json.RawMessage, error)
@@ -163,6 +165,10 @@ func defineGetVMKvm(api VMsAPI) ToolDefinition {
 	return addVMRead(vmTool("get_vm_kvm", "GET", "/virsh/kvm/{vm_name}", "Return the complete API JSON, preserving exact integers and backend fields."), api.GetVMKVM)
 }
 
+func defineGetVMTPM(api VMsAPI) ToolDefinition {
+	return addVMRead(vmTool("get_vm_tpm", "GET", "/virsh/tpm/{vm_name}", "Return whether the VM has an emulated TPM 2.0 (swtpm) and its model."), api.GetVMTPM)
+}
+
 func defineGetVMHyperv(api VMsAPI) ToolDefinition {
 	return addVMRead(vmTool("get_vm_hyperv", "GET", "/virsh/hyperv/{vm_name}", "Return the complete API JSON, preserving exact integers and backend fields."), api.GetVMHyperV)
 }
@@ -249,6 +255,7 @@ func RegisterVMs(server *Registry, api VMsAPI, backupDir string) {
 	RegisterTool(server, "get_vm_host_hugepages", defineGetVMHostHugepages(api), safety.Low)
 	RegisterTool(server, "get_vm_hugepages", defineGetVMHugepages(api), safety.Low)
 	RegisterTool(server, "get_vm_hyperv", defineGetVMHyperv(api), safety.Low)
+	RegisterTool(server, "get_vm_tpm", defineGetVMTPM(api), safety.Low)
 	RegisterTool(server, "get_vm_irqbalance", defineGetVMIrqbalance(api), safety.Low)
 	RegisterTool(server, "get_vm_kvm", defineGetVMKvm(api), safety.Low)
 	RegisterTool(server, "get_vm_tuned_profiles", defineGetVMTunedProfiles(api), safety.Low)
@@ -276,6 +283,7 @@ func RegisterVMs(server *Registry, api VMsAPI, backupDir string) {
 	RegisterTool(server, "set_vm_host_hugepages", defineSetVMHostHugepages(api, gate, store), safety.VeryHigh)
 	RegisterTool(server, "set_vm_hugepages", defineSetVMHugepages(api, gate, store), safety.High)
 	RegisterTool(server, "set_vm_hyperv", defineSetVMHyperv(api, gate, store), safety.High)
+	RegisterTool(server, "set_vm_tpm", defineSetVMTPM(api, gate, store), safety.High)
 	RegisterTool(server, "set_vm_irqbalance", defineSetVMIrqbalance(api, gate, store), safety.High)
 	RegisterTool(server, "set_vm_kvm", defineSetVMKvm(api, gate, store), safety.High)
 	RegisterTool(server, "set_vm_live", defineSetVMLive(api, gate, store), safety.High)

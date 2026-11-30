@@ -120,6 +120,12 @@ func (c *Client) GetVMKVM(ctx context.Context, in VMNameInput) (json.RawMessage,
 	}
 	return c.vmReadJSON(ctx, "GetVMKVM", "GET", "/virsh/kvm/"+url.PathEscape(in.VMName)+"", nil)
 }
+func (c *Client) GetVMTPM(ctx context.Context, in VMNameInput) (json.RawMessage, error) {
+	if err := ValidateVMName(in.VMName); err != nil {
+		return nil, err
+	}
+	return c.vmReadJSON(ctx, "GetVMTPM", "GET", "/virsh/tpm/"+url.PathEscape(in.VMName), nil)
+}
 func (c *Client) GetVMHyperV(ctx context.Context, in VMNameInput) (json.RawMessage, error) {
 	if err := ValidateVMName(in.VMName); err != nil {
 		return nil, err
@@ -345,6 +351,8 @@ func ValidateVMResponse(kind string, raw json.RawMessage) error {
 		required = map[string]string{"enabled": "bool", "rebootRequired": "bool", "message": "string", "pageSize": "string", "pageCount": "number", "activePageSize": "string", "activePageCount": "number", "defaultHugepagesz": "string", "hugepagesz": "string", "hugepages": "string", "activeDefaultHugepagesz": "string", "activeHugepagesz": "string", "activeHugepages": "string"}
 	case "GetVMKVM":
 		required = map[string]string{"vm_name": "string", "hidden": "bool"}
+	case "GetVMTPM":
+		required = map[string]string{"vm_name": "string", "enabled": "bool", "model": "string"}
 	case "GetVMHyperV":
 		required = map[string]string{"vm_name": "string", "hyperv": "bool"}
 	case "GetVMVideo", "GetVMBallooning", "GetVMHugePages": // All fields can be omitted by encoding/json.

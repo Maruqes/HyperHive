@@ -58,8 +58,8 @@ func TestStdioContract(t *testing.T) {
 		t.Fatal("incorrect server identity")
 	}
 	list, err := session.ListTools(ctx, nil)
-	if err != nil || len(list.Tools) != 137 {
-		t.Fatalf("want 137 HyperHive tools, got %#v, %v", list, err)
+	if err != nil || len(list.Tools) != 139 {
+		t.Fatalf("want 139 HyperHive tools, got %#v, %v", list, err)
 	}
 	var tool *mcp.Tool
 	for _, candidate := range list.Tools {
