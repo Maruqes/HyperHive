@@ -140,8 +140,18 @@ func EnsureDiskAndDetectFormat(path string, sizeGB int) (string, error) {
 	args := []string{"create", "-f", createFmt}
 	args = append(args, path, fmt.Sprintf("%dG", sizeGB))
 
-	cmd := exec.Command("qemu-img", args...)
-	out, err := cmd.CombinedOutput()
+	out, err := exec.Command("qemu-img", args...).CombinedOutput()
+	if err != nil && strings.Contains(string(out), "No such file or directory") {
+		// NFS: the client can cache a folder the server already deleted (e.g. an old VM
+		// with the same name), so Stat/MkdirAll skip it. A real mkdir revalidates with the server.
+		dir := filepath.Dir(path)
+		logger.Warn(fmt.Sprintf("qemu-img create %s: parent missing on server, recreating %s and retrying", path, dir))
+		if mkErr := os.Mkdir(dir, 0o777); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
+			return "", fmt.Errorf("recreate disk directory %s: %w", dir, mkErr)
+		}
+		_ = os.Chmod(dir, 0o777) // best effort; qemu-img below reports any real access problem
+		out, err = exec.Command("qemu-img", args...).CombinedOutput()
+	}
 	if err != nil {
 		msg := strings.TrimSpace(string(out))
 		if msg != "" {
