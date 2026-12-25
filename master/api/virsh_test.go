@@ -1,8 +1,12 @@
 package api
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
 
 func TestDecodeCPUPinningAPIRequestAcceptsCamelCase(t *testing.T) {
@@ -34,5 +38,30 @@ func TestDecodeCPUPinningAPIRequestAcceptsSnakeCase(t *testing.T) {
 
 	if req.RangeStart != 1 || req.RangeEnd != 5 || !req.HyperThreading || req.SocketID != 1 {
 		t.Fatalf("decoded request = %+v", req)
+	}
+}
+
+func TestDedicateSocketRejectsInvalidRequests(t *testing.T) {
+	router := chi.NewRouter()
+	setupVirshAPI(router)
+	for name, tc := range map[string]struct {
+		body string
+		want int
+	}{
+		"missing socket":  {`{}`, http.StatusBadRequest},
+		"null socket":     {`{"socket_id":null}`, http.StatusBadRequest},
+		"negative socket": {`{"socket_id":-1}`, http.StatusBadRequest},
+		"wrong type":      {`{"socket_id":"1"}`, http.StatusBadRequest},
+		"invalid JSON":    {`{`, http.StatusBadRequest},
+		// Passes validation: no slave is connected, so the service reports the VM as unknown.
+		"socket 0": {`{"socket_id":0}`, http.StatusInternalServerError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/virsh/dedicatesocket/no-such-vm", strings.NewReader(tc.body)))
+			if w.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", w.Code, tc.want, w.Body)
+			}
+		})
 	}
 }

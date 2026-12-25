@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/Maruqes/512SvMan/logger"
@@ -20,6 +21,10 @@ var (
 
 type SPAService struct{}
 
+// spaMu keeps firewall and database changes together: without it a Reapply that
+// listed a port could re-block it after a concurrent Delete removed it.
+var spaMu sync.Mutex
+
 func (s *SPAService) Create(ctx context.Context, port int, password string) error {
 	if password == "" {
 		return fmt.Errorf("password is required")
@@ -29,6 +34,9 @@ func (s *SPAService) Create(ctx context.Context, port int, password string) erro
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
+
+	spaMu.Lock()
+	defer spaMu.Unlock()
 
 	if err := spa.EnableSPA(port); err != nil {
 		return err
@@ -46,6 +54,9 @@ func (s *SPAService) Create(ctx context.Context, port int, password string) erro
 }
 
 func (s *SPAService) Delete(ctx context.Context, port int) error {
+	spaMu.Lock()
+	defer spaMu.Unlock()
+
 	entry, err := db.GetSPAPort(ctx, port)
 	if err != nil {
 		return err
@@ -120,14 +131,19 @@ func (s *SPAService) Maintain(ctx context.Context, interval time.Duration) {
 }
 
 func (s *SPAService) Reapply(ctx context.Context) error {
+	spaMu.Lock()
+	defer spaMu.Unlock()
+
 	ports, err := db.ListSPAPorts(ctx)
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, p := range ports {
+		// One failing port must not leave the remaining ports unprotected.
 		if err := spa.EnableSPA(p.Port); err != nil {
-			return fmt.Errorf("enable SPA for port %d: %w", p.Port, err)
+			errs = append(errs, fmt.Errorf("enable SPA for port %d: %w", p.Port, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }

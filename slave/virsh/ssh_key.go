@@ -49,15 +49,6 @@ func AddSSHKey(vmName, sshKey string) error {
 		return fmt.Errorf("get state: %w", err)
 	}
 
-	wasRunning := state == libvirt.DOMAIN_RUNNING || state == libvirt.DOMAIN_PAUSED || state == libvirt.DOMAIN_BLOCKED
-	if wasRunning {
-		if err := ShutdownVM(vmName); err != nil {
-			if err := ForceShutdownVM(vmName); err != nil {
-				return fmt.Errorf("shutdown vm %s to customize disk: %w", vmName, err)
-			}
-		}
-	}
-
 	xmlDesc, err := dom.GetXMLDesc(libvirt.DOMAIN_XML_INACTIVE)
 	if err != nil {
 		xmlDesc, err = dom.GetXMLDesc(0)
@@ -82,6 +73,15 @@ func AddSSHKey(vmName, sshKey string) error {
 		return err
 	}
 	defer os.Remove(scriptPath)
+
+	wasRunning := state == libvirt.DOMAIN_RUNNING || state == libvirt.DOMAIN_PAUSED || state == libvirt.DOMAIN_BLOCKED
+	if wasRunning {
+		if err := ShutdownVM(vmName); err != nil {
+			if err := ForceShutdownVM(vmName); err != nil {
+				return fmt.Errorf("shutdown vm %s to customize disk: %w", vmName, err)
+			}
+		}
+	}
 
 	cmd := exec.Command("virt-customize", "-a", diskPath, "--no-network", "--run", scriptPath)
 	out, err := cmd.CombinedOutput()

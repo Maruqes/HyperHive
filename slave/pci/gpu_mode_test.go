@@ -250,3 +250,21 @@ func TestSetGPUModeRejectsBadInput(t *testing.T) {
 		}
 	}
 }
+
+// Intel has two host drivers: when i915 fails after the unbind, xe must still be tried
+// without unbinding the function a second time.
+func TestApplyDriverFallbackDoesNotUnbindTwice(t *testing.T) {
+	dev := fakePCIDevice(t, "0000:00:02.0", "0x030000", "0x8086", "vfio-pci")
+	bin := t.TempDir()
+	// Dry runs succeed, real loads fail. The first load also drops the driver link, as the
+	// kernel does after an unbind.
+	script := "#!/bin/sh\n[ \"$1\" = -n ] && exit 0\n/bin/rm -f '" + devicePath(dev, "driver") + "'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "modprobe"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	err := applyDriver(t.Context(), dev, []string{"i915", "xe"})
+	if err == nil || !strings.Contains(err.Error(), "driver xe failed to load") {
+		t.Fatalf("err = %v", err)
+	}
+}

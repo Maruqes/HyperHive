@@ -96,13 +96,21 @@ func recoverUpstreamOperation(ctx context.Context, op db.NPMUpstreamOperation) e
 		} else {
 			oldEnabled = before.Consumer.Stream.Enabled
 		}
-		if before.Consumer.Kind == "proxy" {
+		currentEnabled := false
+		if current.Proxy != nil {
+			currentEnabled = current.Proxy.Enabled
+		} else {
+			currentEnabled = current.Stream.Enabled
+		}
+		// NPM rejects enabling an enabled host, so only toggle on a real difference.
+		toggle := currentEnabled != oldEnabled
+		if toggle && before.Consumer.Kind == "proxy" {
 			if oldEnabled {
 				err = rawEnableProxy(credentials.Base, credentials.Token, current.id())
 			} else {
 				err = rawDisableProxy(credentials.Base, credentials.Token, current.id())
 			}
-		} else {
+		} else if toggle {
 			if oldEnabled {
 				err = rawEnableStream(credentials.Base, credentials.Token, current.id())
 			} else {

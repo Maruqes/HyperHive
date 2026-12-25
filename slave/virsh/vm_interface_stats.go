@@ -58,8 +58,12 @@ func (s *SlaveVirshService) GetVMInterfaceStats(_ context.Context, _ *grpcVirsh.
 		return nil, fmt.Errorf("read VM interface stats: %w", err)
 	}
 	out := &grpcVirsh.VMInterfaceStatsResponse{}
+	defer func() {
+		for _, stat := range stats {
+			stat.Domain.Free()
+		}
+	}()
 	for _, stat := range stats {
-		defer stat.Domain.Free()
 		name, err := stat.Domain.GetName()
 		if err != nil {
 			return nil, fmt.Errorf("read VM name: %w", err)

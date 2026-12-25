@@ -1362,9 +1362,9 @@ func EditVm(name string, newCPU, newMemMiB int, newDiskSizeGB int) error {
 	}
 	defer dom.Free()
 
-	xmlDesc, err := dom.GetXMLDesc(libvirt.DOMAIN_XML_INACTIVE)
+	xmlDesc, err := getDomainDefinitionXML(dom)
 	if err != nil {
-		return fmt.Errorf("get xml: %w", err)
+		return err
 	}
 
 	state, _, err := dom.GetState()
@@ -1884,12 +1884,9 @@ func RemoveIsoFromVM(name string) error {
 		return fmt.Errorf("state: %w", err)
 	}
 
-	xmlDesc, err := dom.GetXMLDesc(libvirt.DOMAIN_XML_INACTIVE)
+	xmlDesc, err := getDomainDefinitionXML(dom)
 	if err != nil {
-		xmlDesc, err = dom.GetXMLDesc(0)
-		if err != nil {
-			return fmt.Errorf("xml: %w", err)
-		}
+		return err
 	}
 
 	diskPattern := regexp.MustCompile(`(?is)\n?[ \t]*<disk\b[^>]*device\s*=\s*['"]cdrom['"][^>]*>.*?</disk>\n?`)
@@ -2089,9 +2086,9 @@ func ChangeNetwork(vmName string, newNetwork string) error {
 	}
 
 	// Get the current domain XML
-	xmlDesc, err := dom.GetXMLDesc(libvirt.DOMAIN_XML_INACTIVE)
+	xmlDesc, err := getDomainDefinitionXML(dom)
 	if err != nil {
-		return fmt.Errorf("xml: %w", err)
+		return err
 	}
 
 	// Parse and modify the network in the XML
@@ -2173,6 +2170,12 @@ func updateNetworkInXML(xmlDesc string, newNetwork string) (string, error) {
 	match := interfacePattern.FindString(xmlDesc)
 	if match == "" {
 		return "", fmt.Errorf("no network interface found in domain xml")
+	}
+
+	// Keep the MAC: a new one changes the guest's DHCP lease, and libvirt would
+	// generate different ones for the live and the persistent device.
+	if mac := regexp.MustCompile(`<mac\s+address=['"][^'"]+['"]\s*/>`).FindString(match); mac != "" {
+		newInterfaceXML = strings.Replace(newInterfaceXML, "\n  <model", "\n  "+mac+"\n  <model", 1)
 	}
 
 	// Get the indentation from the original interface

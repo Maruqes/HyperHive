@@ -37,6 +37,11 @@ This is an agent workflow and source-reviewed report, not an executable command
 or background updater. Reinspect the working tree on each refresh; the date and
 Git revision alone do not prove freshness. There is no committed coverage CLI yet.
 
+## Socket passthrough increment — 2026-12-24
+
+- `dedicate_vm_socket` (high) maps `POST /virsh/dedicatesocket/{vm_name}` with a required `socket_id`. It saves the prior domain XML and pinning first, like `set_vm_cpu_pinning`. Undoing through `DELETE /virsh/cpupinning/{vm_name}` stays a policy exclusion.
+- Counts: API total 327 → 328, implemented 137 → 138, VM subtotal 64 / 83 → 65 / 84; the registry has 140 tools. Local fixtures only, no deployment.
+
 ## Network graph increment — 2026-11-04
 
 - `network_graph_get` (low, read-only) maps `GET /network/graph`. Contract cases cover discovery, authenticated mapping, partial graphs with warnings, invalid responses, unknown arguments and backend body suppression.
@@ -94,16 +99,16 @@ Checked: **2026-10-21**, targeted registration/safety refresh. Current rework va
 - Prior full-inventory source content SHA-256: `01afbf738f67140ae39b8815d70a2ae9be47b162c356eb203ff9b3225b178dfa`.
 - Digest input: sorted repository-relative paths; non-test Go/protobuf sources under master/slave/api, all MCP Go sources, those modules' go.mod/go.sum, and the four pinned master/npm/upstream_templates/*.conf inputs. Hash path + NUL + file bytes + NUL. The task's manifest is `.planning/2026-10-20-mcp-remove-vm-isos/mcp-source-digest.json`.
 - Inventory: **300** unique explicit method/path pairs (322 before the Docker management API was removed, 2026-10-30; then +4 notification routes: rules GET/PUT and Firebase device register/unregister). Existing inventory 316 is unchanged except the six authenticated /upstream registrations in master/api/npmapi/upstreams.go, mounted in master/api/api.go. /api remains an alias; /mcp transport lifecycle and the separate pprof listener remain outside capability coverage. This is a task-local source review, not a shipped coverage generator.
-- Status: **137 implemented**; the network graph increment (2026-11-04) adds authenticated `GET /network/graph` and the low read-only tool `network_graph_get`; the disk health increment (2026-11-03) adds three authenticated `/diskhealth` routes and two low read-only tools, `list_disk_health` (`GET /diskhealth`) and `get_disk_health_history` (`GET /diskhealth/{serial}`); `DELETE /diskhealth/{serial}` (purge a retired disk's history) is a policy exclusion. The HH Automations increment (2026-11-01) adds 20 authenticated `/automations` routes and 14 tools: low reads (`list_automations`, `get_automation`, `evaluate_automation_condition`, `list_automation_runs`, `get_automation_run`, `list_automation_files`, `read_automation_file`, `read_automation_package`), medium `create_automation` (always disabled), high `update_automation`/`write_automation_file`/`write_automation_package`/`install_automation_packages` (prior state saved to MCP_VM_BACKUP_DIR first) and very high `run_automation` (root execution). `DELETE /automations/{id}` and `DELETE /automations/{id}/files/content` are policy exclusions; settings GET/PUT, `GET /automations/sdk/hh.d.ts` and run kill are missing. The `/support-internal/automations/*` routes authenticate HH Support only and stay outside coverage like /mcp. The power schedule increment (2026-10-31) adds read-only `get_power_schedule` (low) for `GET /power-schedule` and excludes `PUT /power-schedule` by user decision (it powers off the whole fabric; UI-only). The notification rules increment (2026-10-30) adds `list_notification_rules` (low) and `update_notification_rule` (medium) and leaves the two Firebase device routes missing. The missing/excluded split below this line predates the Docker removal and was not re-audited. The VM increment adds seven supported endpoints: six specifically authorized prior exclusions and blocked SSH injection. Helper calls earn no credit. No partial/stale/disabled endpoint is counted as implemented.
+- Status: **138 implemented**; the socket passthrough increment (2026-12-24) adds `POST /virsh/dedicatesocket/{vm_name}` and `dedicate_vm_socket`; the network graph increment (2026-11-04) adds authenticated `GET /network/graph` and the low read-only tool `network_graph_get`; the disk health increment (2026-11-03) adds three authenticated `/diskhealth` routes and two low read-only tools, `list_disk_health` (`GET /diskhealth`) and `get_disk_health_history` (`GET /diskhealth/{serial}`); `DELETE /diskhealth/{serial}` (purge a retired disk's history) is a policy exclusion. The HH Automations increment (2026-11-01) adds 20 authenticated `/automations` routes and 14 tools: low reads (`list_automations`, `get_automation`, `evaluate_automation_condition`, `list_automation_runs`, `get_automation_run`, `list_automation_files`, `read_automation_file`, `read_automation_package`), medium `create_automation` (always disabled), high `update_automation`/`write_automation_file`/`write_automation_package`/`install_automation_packages` (prior state saved to MCP_VM_BACKUP_DIR first) and very high `run_automation` (root execution). `DELETE /automations/{id}` and `DELETE /automations/{id}/files/content` are policy exclusions; settings GET/PUT, `GET /automations/sdk/hh.d.ts` and run kill are missing. The `/support-internal/automations/*` routes authenticate HH Support only and stay outside coverage like /mcp. The power schedule increment (2026-10-31) adds read-only `get_power_schedule` (low) for `GET /power-schedule` and excludes `PUT /power-schedule` by user decision (it powers off the whole fabric; UI-only). The notification rules increment (2026-10-30) adds `list_notification_rules` (low) and `update_notification_rule` (medium) and leaves the two Firebase device routes missing. The missing/excluded split below this line predates the Docker removal and was not re-audited. The VM increment adds seven supported endpoints: six specifically authorized prior exclusions and blocked SSH injection. Helper calls earn no credit. No partial/stale/disabled endpoint is counted as implemented.
 - Scope: the seven named VM capabilities in [the VM run](runs/2026-10-20-vm-increment-01.md), plus previously implemented list/get/capabilities/create/update upstream tools and optional proxy/location/stream bindings. No upstream deletion tool or alias. Confirmed creates complete through journal reconciliation instead of deleting newly created resources as rollback; failed/unknown creates are not retried.
 - Validation: this VM increment passed full MCP normal/race/vet checks (622 tests), master API/services/virsh normal tests (58 tests) and vet, plus focused normal/race checks for additional live/template/true-flag variants. The prior increment expected 117 tools; that increment's discovery expected 118; current discovery expects 117. Authenticated HTTP and actual executable stdio fixtures exercise modern/legacy approval, exact wire contracts, prior-state persistence, safe failures, no retries and fail-closed SSH disk export/manifest checks. Previous NPM handler/exact-image validation remains documented in its upstream checkpoint; it was not rerun as part of this VM increment. See [the VM run](runs/2026-10-20-vm-increment-01.md) for current checks and limits.
 - Limits: these local checks do not establish production deployment, real ACME issuance or distributed atomicity. Existing DNS/Notes/SPA/ISO/VM contracts and policy exclusions retain their reviewed boundaries in their feature documents. Celld fleet deletion is no longer registered, following the user's 2026-10-21 decision. The 2026-10-20 user request additionally authorizes only VM creation, autostart/live flag changes, schedule create/update/enable SSH injection and all VM ISO/CD-ROM removal; all other exclusions remain.
 
 | Scope | Implemented / total | Missing | Coverage |
 | --- | ---: | ---: | ---: |
-| **HyperHive API** | 137 / 327 | 142 | 41.90% |
+| **HyperHive API** | 138 / 328 | 142 | 42.07% |
 | NGINX subtotal | 33 / 43 | 0 | 76.74% |
-| VM subtotal, including templates/disks/helpers | 64 / 83 | 2 | 77.11% |
+| VM subtotal, including templates/disks/helpers | 65 / 84 | 2 | 77.38% |
 
 Subtotals are subsets of the API. Leaf areas partition the total. Missing omits policy exclusions; both new internal helper routes remain missing for direct tool coverage. Eligible-only percentages are meaningful only for reviewed selected scopes, not the entire API's still-unclassified browser/stream routes.
 
@@ -138,7 +143,7 @@ Subtotals are subsets of the API. Leaf areas partition the total. Missing omits 
 | Protocol connections | 0 / 1 | 1 | 0.00% | [protocol.go](../master/api/protocol.go) |
 | SMART disks | 0 / 14 | 12 | 0.00% | [smartdisk.go](../master/api/smartdisk.go) |
 | Stream observability | 0 / 35 | 33 | 0.00% | [streamInfo.go](../master/api/streamInfo.go) |
-| VMs and host tuning | 58 / 74 | 2 | 78.38% | [virsh.go](../master/api/virsh.go) |
+| VMs and host tuning | 59 / 75 | 2 | 78.67% | [virsh.go](../master/api/virsh.go) |
 | VM XML templates | 4 / 5 | 0 | 80.00% | [virsh_xml_templates.go](../master/api/virsh_xml_templates.go) |
 | VM disks | 2 / 4 | 0 | 50.00% | [vm_disk.go](../master/api/vm_disk.go) |
 | WireGuard | 0 / 4 | 3 | 0.00% | [wireguard.go](../master/api/wireguard.go) |
@@ -185,6 +190,7 @@ DNS/Notes/ISO permitted endpoint coverage is 3/3, 5/5 and 2/2. SPA has the two s
 | `disable_proxy` | `POST /proxy/disable` | high |
 | `disable_redirect` | `POST /redirection/disable` | high |
 | `disable_stream` | `POST /stream/disable` | high |
+| `dedicate_vm_socket` | `POST /virsh/dedicatesocket/{vm_name}` | high |
 | `disable_vm_automatic_backup` | `PATCH /virsh/autopak/disable/{id}` | medium |
 | `dns_alias_add` | `POST /dnsmasq/alias/add` | high |
 | `dns_alias_get` | `GET /dnsmasq/alias/get` | low |
@@ -693,6 +699,7 @@ One row is one method/path pair. Only registered, enabled, contract-reviewed and
 | `POST /virsh/cpupinning/{vm_name}` | implemented | [virsh.go:2551](../master/api/virsh.go#L2551) |
 | `DELETE /virsh/cpupinning/{vm_name}` | excluded (deletion policy) | [virsh.go:2552](../master/api/virsh.go#L2552) |
 | `GET /virsh/cpupinning/{vm_name}` | implemented | [virsh.go:2553](../master/api/virsh.go#L2553) |
+| `POST /virsh/dedicatesocket/{vm_name}` | implemented | [virsh.go](../master/api/virsh.go) |
 | `GET /virsh/cputopology/{machine_name}` | implemented | [virsh.go:2554](../master/api/virsh.go#L2554) |
 | `GET /virsh/tunedadm/{machine_name}` | implemented | [virsh.go:2555](../master/api/virsh.go#L2555) |
 | `POST /virsh/tunedadm/{machine_name}` | implemented | [virsh.go:2556](../master/api/virsh.go#L2556) |

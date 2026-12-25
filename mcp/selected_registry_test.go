@@ -16,6 +16,7 @@ var selectedFeatureToolNames = []string{
 	"clone_vm",
 	"create_note",
 	"create_vm_xml_template",
+	"dedicate_vm_socket",
 	"disable_vm_automatic_backup",
 	"dns_alias_add",
 	"dns_alias_get",

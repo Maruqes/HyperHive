@@ -200,7 +200,22 @@ func defineRestartVM(api VMsAPI, gate *safety.Gate, store vmsafety.Store) ToolDe
 }
 
 func defineSetVMCPUPinning(api VMsAPI, gate *safety.Gate, store vmsafety.Store) ToolDefinition {
-	return addVMWrite(api, gate, store, vmTool("set_vm_cpu_pinning", "POST", "/virsh/cpupinning/{vm_name}", "Replace CPU pinning and topology; physical core ranges and hyper-threading are specified below. A private prior-state record is saved before mutation. No automatic rollback."), api.SetVMCPUPinning, func(ctx context.Context, in client.VMPinningInput) (string, map[string]json.RawMessage, error) {
+	return addVMWrite(api, gate, store, vmTool("set_vm_cpu_pinning", "POST", "/virsh/cpupinning/{vm_name}", "Replace CPU pinning and topology; physical core ranges and hyper-threading are specified below. Also ends a socket dedication and its NUMA memory binding. A private prior-state record is saved before mutation. No automatic rollback."), api.SetVMCPUPinning, func(ctx context.Context, in client.VMPinningInput) (string, map[string]json.RawMessage, error) {
+		snapshots, err := vmSnapshotDomain(ctx, api, in.VMName, "")
+		if err != nil {
+			return "", nil, err
+		}
+		if err = vmExtraSnapshot(ctx, snapshots, "setting", "GetVMCPUPinning", func(ctx context.Context) (json.RawMessage, error) {
+			return api.GetVMCPUPinning(ctx, client.VMNameInput{VMName: in.VMName})
+		}); err != nil {
+			return "", nil, err
+		}
+		return in.VMName, snapshots, nil
+	})
+}
+
+func defineDedicateVMSocket(api VMsAPI, gate *safety.Gate, store vmsafety.Store) ToolDefinition {
+	return addVMWrite(api, gate, store, vmTool("dedicate_vm_socket", "POST", "/virsh/dedicatesocket/{vm_name}", "Give a shut-off VM every actively isolated core of one host CPU socket, replacing its CPU pinning, vCPU count and topology; its memory is bound to that socket when the host's numaStatus is available. Needs a host with 2 or more sockets. Read get_vm_cpu_topology first: dedicateBlockedReason says why a socket cannot be given. A private prior-state record is saved before mutation. No automatic rollback."), api.DedicateVMSocket, func(ctx context.Context, in client.VMSocketInput) (string, map[string]json.RawMessage, error) {
 		snapshots, err := vmSnapshotDomain(ctx, api, in.VMName, "")
 		if err != nil {
 			return "", nil, err

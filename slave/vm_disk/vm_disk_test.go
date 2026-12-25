@@ -97,3 +97,24 @@ func TestCreateVMDiskRejectsUnsafeName(t *testing.T) {
 		t.Fatalf("CreateVMDisk succeeded with an unsafe name")
 	}
 }
+
+func TestDeleteVMDiskKeepsDiskOnUnrecognizedReceipt(t *testing.T) {
+	if _, err := exec.LookPath("qemu-img"); err != nil {
+		t.Skip("qemu-img not available")
+	}
+
+	base := t.TempDir()
+	disk, err := CreateVMDisk(base, "kept", 1, "raw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(disk.FolderPath, ".transfer.json"), []byte(`{"name":"other"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DeleteVMDisk(base, "kept"); err == nil {
+		t.Fatal("deleted despite foreign receipt")
+	}
+	if _, err := os.Stat(disk.DiskPath); err != nil {
+		t.Fatal("disk lost", err)
+	}
+}

@@ -1352,6 +1352,7 @@ func intelBuildOverview(entries []streamLogEntry, sessions []intelSession, sourc
 		}
 		return newIPs[i].IP < newIPs[j].IP
 	})
+	newIPCount := len(newIPs)
 	if len(newIPs) > 20 {
 		newIPs = newIPs[:20]
 	}
@@ -1370,7 +1371,7 @@ func intelBuildOverview(entries []streamLogEntry, sessions []intelSession, sourc
 	}
 	windowStats.UniqueSources = len(windowSources)
 	windowStats.UniqueRoutes = len(windowRoutes)
-	windowStats.NewIPs = len(newIPs)
+	windowStats.NewIPs = newIPCount
 	overview.Window = windowStats
 	overview.TotalConnections = len(entries)
 

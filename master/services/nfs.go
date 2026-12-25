@@ -33,6 +33,12 @@ func getFolderName(path string) string {
 	return name
 }
 
+// onShare reports whether path is inside the share mounted at target. A plain prefix
+// test would also match the sibling share "<target>2", and callers delete what matches.
+func onShare(path, target string) bool {
+	return strings.HasPrefix(filepath.Clean(path), filepath.Clean(target)+"/")
+}
+
 func ConvertNSFShareToGRPCFolderMount(share []db.NFSShare) *proto.FolderMountList {
 	folderMounts := &proto.FolderMountList{
 		Mounts: make([]*proto.FolderMount, 0, len(share)),
@@ -89,6 +95,10 @@ func (s *NFSService) CreateSharePoint(ctx context.Context) error {
 		return fmt.Errorf("slave connection is not healthy")
 	}
 
+	if !strings.HasPrefix(s.SharePoint.FolderPath, "/") {
+		return fmt.Errorf("folder path must be an absolute path")
+	}
+
 	//make sure name exists and sanitize it (only letters and numbers), and add it to folder_path
 	if s.SharePoint.Name != "" {
 		sanitizedName := ""
@@ -113,7 +123,7 @@ func (s *NFSService) CreateSharePoint(ctx context.Context) error {
 	//block certain linux important paths like /root or /boot and others
 	blockedPaths := []string{"/root", "/boot", "/etc", "/bin", "/sbin", "/usr", "/lib", "/lib64", "/sys", "/proc", "/dev"}
 	for _, blocked := range blockedPaths {
-		if strings.HasPrefix(s.SharePoint.FolderPath, blocked) {
+		if strings.HasPrefix(filepath.Clean(s.SharePoint.FolderPath), blocked) {
 			return fmt.Errorf("cannot share system path: %s", blocked)
 		}
 	}
@@ -211,7 +221,7 @@ func forcedelete(ctx context.Context, s *NFSService) error {
 		return fmt.Errorf("failed to get ISOs: %v", err)
 	}
 	for _, iso := range isos {
-		if strings.HasPrefix(iso.FilePath, mount.Target) {
+		if onShare(iso.FilePath, mount.Target) {
 			if err := os.Remove(iso.FilePath); err != nil && !os.IsNotExist(err) {
 				return fmt.Errorf("failed to remove ISO file %s: %v", iso.FilePath, err)
 			}
@@ -292,7 +302,7 @@ func (s *NFSService) DeleteSharePoint(ctx context.Context, force bool) error {
 		return fmt.Errorf("failed to get ISOs: %v", err)
 	}
 	for _, iso := range isos {
-		if strings.HasPrefix(iso.FilePath, mount.Target) {
+		if onShare(iso.FilePath, mount.Target) {
 			return fmt.Errorf("cannot delete NFS share, there are ISOs using it: %v", iso.Name)
 		}
 	}

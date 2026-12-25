@@ -76,7 +76,9 @@ func SendWebsocketMessage(message, extra string, msgType extraGrpc.WebSocketsMes
 		return err
 	}
 	h := extraGrpc.NewExtraServiceClient(env512.Conn)
-	_, err := h.SendWebsocketMessage(context.Background(), &extraGrpc.WebsocketMessage{Message: message, Type: msgType, Extra: extra})
+	ctx, cancel := context.WithTimeout(context.Background(), notifyTimeout)
+	defer cancel()
+	_, err := h.SendWebsocketMessage(ctx, &extraGrpc.WebsocketMessage{Message: message, Type: msgType, Extra: extra})
 	if err != nil {
 		logger.Error("SendWebsocketMessage: %v", err)
 	}

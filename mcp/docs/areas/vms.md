@@ -1,17 +1,17 @@
 # Virtual machines
 
-Local implementation updated 2026-10-20. The registry has **64 VM tools**. This batch used disposable API fixtures; no production mutation, real hypervisor/disk operation or deployment was performed. New secure snapshot prerequisites must be deployed together with the matching API/RPC implementations before VM writes work; older backends fail closed.
+Local implementation updated 2026-10-20. The registry has **65 VM tools**. This batch used disposable API fixtures; no production mutation, real hypervisor/disk operation or deployment was performed. New secure snapshot prerequisites must be deployed together with the matching API/RPC implementations before VM writes work; older backends fail closed.
 
 ## Coverage and disposition
 
-The original selected area contained 80 HTTP method/path pairs across `master/api/virsh.go`, `virsh_xml_templates.go`, and `vm_disk.go`. Two additive read-only snapshot helper endpoints bring the current raw inventory to 82. Helpers do not earn coverage without a registered public tool.
+The original selected area contained 80 HTTP method/path pairs across `master/api/virsh.go`, `virsh_xml_templates.go`, and `vm_disk.go`. Two additive read-only snapshot helper endpoints, the excluded backup revert and socket dedication bring the current raw inventory to 84. Helpers do not earn coverage without a registered public tool.
 
 | Measure | Supported / denominator | Coverage |
 | --- | --- | --- |
 | Original selected raw routes | 64 / 80 | 80.00% |
-| Current raw routes, including snapshot helpers | 64 / 82 | 78.05% |
+| Current raw routes, including snapshot helpers | 65 / 84 | 77.38% |
 | Current policy-permitted original routes, excluding 16 remaining exclusions | 64 / 64 | 100.00% |
-| Current non-excluded routes, including internal-only helpers | 64 / 66 | 96.97% |
+| Current non-excluded routes, including internal-only helpers | 65 / 67 | 97.01% |
 
 The user explicitly authorized VM creation, autostart/live flag changes, automatic schedule creation/update/enable and SSH key injection on 2026-10-20. Six prior exclusions are now implemented; SSH injection uses a retained primary-disk artifact for guest recovery. Both snapshot helpers remain internal-only, so raw coverage is below 100%.
 
@@ -69,6 +69,7 @@ Every tool has explicit `hyperhive/risk` metadata and a matching risk descriptio
 | `restart_vm` | POST | `/virsh/restartvm/{vm_name}` | very high |
 | `resume_vm` | POST | `/virsh/resumevm/{vm_name}` | medium |
 | `set_vm_ballooning` | POST | `/virsh/ballooning/{vm_name}` | high |
+| `dedicate_vm_socket` | POST | `/virsh/dedicatesocket/{vm_name}` | high |
 | `set_vm_cpu_pinning` | POST | `/virsh/cpupinning/{vm_name}` | high |
 | `set_vm_host_core_isolation` | POST | `/virsh/coreisolation/{machine_name}` | very high |
 | `set_vm_host_hugepages` | POST | `/virsh/hosthugepages/{machine_name}` | very high |
@@ -171,7 +172,7 @@ rollback. Never retry automatically.
 
 High/VeryHigh require a real per-invocation human picker in both chat approval modes. Medium uses a privately recorded preflight without prompting; Low uses ordinary validation. See the [shared safety policy](../tool-safety.md). Modern clients use argument-bound input requests; older supported HTTP and stdio clients use retained-session form elicitation. Missing, declined, canceled, forged, reused or changed-argument approval cannot mutate. Pending approval returns no structured success or backend calls. Operation, target, risk and meaningful requested values appear in the picker; XML is represented by size and passwords are hidden; the complete argument digest binds the request. Configuration and credentials are never tool arguments.
 
-After the required approval or Medium review, one per-registry lock serializes the fresh snapshot, durable save and single backend request. Any read/shape/save failure blocks that request. VM setting records include actual identity, legacy domain response and complete secure inactive/current XML, plus exact setting getters where available, including the CPU pinning getter. XML replacement must preserve target name and actual UUID; an explicit machine override must match the current VM host. For positive `edit_vm` disk growth, the prior inventory must also contain a positive integral disk size and a path matching the primary file-backed disk in secure inactive XML; disk inspection failures block growth. CPU-only edits do not require a disk. Host boot mutations retain every kernel's exact previous arguments and current/default identities plus the relevant old setting response. Template, disk and schedule changes retain the actual corresponding records; disk attachment/grow also retain affected VM state when applicable.
+After the required approval or Medium review, one per-registry lock serializes the fresh snapshot, durable save and single backend request. Any read/shape/save failure blocks that request. VM setting records include actual identity, legacy domain response and complete secure inactive/current XML, plus exact setting getters where available, including the CPU pinning getter (for both pinning tools; the memory binding is in the saved XML). XML replacement must preserve target name and actual UUID; an explicit machine override must match the current VM host. For positive `edit_vm` disk growth, the prior inventory must also contain a positive integral disk size and a path matching the primary file-backed disk in secure inactive XML; disk inspection failures block growth. CPU-only edits do not require a disk. Host boot mutations retain every kernel's exact previous arguments and current/default identities plus the relevant old setting response. Template, disk and schedule changes retain the actual corresponding records; disk attachment/grow also retain affected VM state when applicable.
 
 `MCP_VM_BACKUP_DIR` configures the operator-owned absolute private directory. The default is the OS user cache under `hyperhive/mcp/vm-backups`. Directories are private (0700), records/artifacts 0600, recovery files and directory entries are synced before the backend request, transfer artifacts are synced before success, existing public/symlink backup directories fail closed, and records are retained without automatic cleanup. Records may contain passwords and secure XML; they are never logged. Successful mutations and post-save backend failures expose the retained `before.json` path. No automatic rollback is attempted. These records capture configuration/metadata; they are not whole guest-disk backups and cannot reverse disk growth or recover lost guest RAM. External non-MCP changes are not serialized by this lock.
 

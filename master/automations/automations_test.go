@@ -324,3 +324,21 @@ func TestOutputCap(t *testing.T) {
 		t.Fatalf("truncated=%v len=%d", truncated, len(text))
 	}
 }
+
+func TestRunFinishesWhenChildKeepsOutputOpen(t *testing.T) {
+	requireNode(t)
+	useWorkspace(t)
+	if err := Configure("1", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteFile("bg", "main.js", `import { spawn } from "node:child_process";
+spawn("sleep", ["20"], { detached: true, stdio: ["ignore", "inherit", "inherit"] }).unref();
+`); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	result := runAndWait(t, RunSpec{RunID: "run-bg", AutomationID: "bg", Trigger: TriggerManual, Timeout: time.Minute})
+	if result.Status != StatusSucceeded || time.Since(started) > 15*time.Second {
+		t.Fatalf("result after %s: %+v", time.Since(started), result)
+	}
+}

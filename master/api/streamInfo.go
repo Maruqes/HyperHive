@@ -38,7 +38,7 @@ const (
 )
 
 var (
-	streamLogPattern = regexp.MustCompile(`^(\S+)\s+\[([^\]]+)\]\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+->\s+(\S+)$`)
+	streamLogPattern = regexp.MustCompile(`^(\S+)\s+\[([^\]]+)\]\s+(\S+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+\[([^\]]+)\]\s+->\s+(?:[^\s,]+,\s+)*(\S+)$`)
 	preferredGeoIPDB = []string{
 		"GeoLite2-City.mmdb",
 		"GeoLite2-Country.mmdb",
@@ -507,6 +507,14 @@ func rewriteStreamLogFamily(remove func(streamLogEntry) bool) (int, error) {
 			return deleted, err
 		}
 		if kept.Len() == len(content) {
+			continue
+		}
+		// nginx holds the live log open: replacing the inode would silently stop
+		// all further logging, so rewrite that one in place (it is O_APPEND).
+		if path == streamLogPath {
+			if err := os.WriteFile(path, kept.Bytes(), 0o644); err != nil {
+				return deleted, err
+			}
 			continue
 		}
 		tmp := path + ".rewrite"
@@ -1727,13 +1735,7 @@ func getTopTalkers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Sort by total bytes descending
-	for i := 0; i < len(result)-1; i++ {
-		for j := i + 1; j < len(result); j++ {
-			if result[j].TotalBytes > result[i].TotalBytes {
-				result[i], result[j] = result[j], result[i]
-			}
-		}
-	}
+	sort.Slice(result, func(i, j int) bool { return result[i].TotalBytes > result[j].TotalBytes })
 
 	// Limit to top N
 	limit := 10

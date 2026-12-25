@@ -153,14 +153,13 @@ func GetCookieFromRequest(r *http.Request) (string, error) {
 
 func register_nots(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
-	if token != "" {
-		SetCookieInBrowser(w, token, 3600)
-	}
 	loginService := services.LoginService{}
 	if !loginService.IsLoginValid(baseURL, token) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
+	// Only a valid token may replace the session cookie.
+	SetCookieInBrowser(w, token, 3600)
 	http.ServeFile(w, r, "static/nots.html")
 }
 

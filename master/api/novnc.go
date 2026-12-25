@@ -88,7 +88,10 @@ func handleConnection(client net.Conn, ipPort string) {
 	defer serverConn.Close()
 
 	// Copy data in both directions concurrently
-	go io.Copy(serverConn, client)
+	go func() {
+		io.Copy(serverConn, client)
+		serverConn.Close() // unblocks the copy below when the client leaves first
+	}()
 	io.Copy(client, serverConn)
 
 	log.Printf("Connection closed for %s", client.RemoteAddr())

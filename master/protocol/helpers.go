@@ -144,21 +144,30 @@ func GetConnectionByMachineName(machineName string) *ConnectionsStruct {
 }
 
 func removeConnection(addr string, machineName string, expectedEntry time.Time) *ConnectionsStruct {
+	removed := takeConnection(addr, expectedEntry)
+	if removed == nil {
+		return nil
+	}
+	// Notify outside the lock: it writes to SQLite and must not stall every connection lookup.
+	if err := nots.Notify(context.Background(), nots.Notification{
+		Event:    "connection.lost",
+		Severity: nots.SeverityCritical,
+		Title:    fmt.Sprintf("Lost connection to %s", machineName),
+		Body:     "Lost connection after many attempts",
+		Machine:  machineName,
+	}); err != nil {
+		logger.Errorf("connection lost notification: %v", err)
+	}
+	return removed
+}
+
+func takeConnection(addr string, expectedEntry time.Time) *ConnectionsStruct {
 	connectionsMu.Lock()
 	defer connectionsMu.Unlock()
 	for i, c := range connections {
 		if c.Addr == addr && (expectedEntry.IsZero() || c.EntryTime.Equal(expectedEntry)) {
 			removed := c
 			connections = append(connections[:i], connections[i+1:]...)
-			if err := nots.Notify(context.Background(), nots.Notification{
-				Event:    "connection.lost",
-				Severity: nots.SeverityCritical,
-				Title:    fmt.Sprintf("Lost connection to %s", machineName),
-				Body:     "Lost connection after many attempts",
-				Machine:  machineName,
-			}); err != nil {
-				logger.Errorf("connection lost notification: %v", err)
-			}
 			return removed
 		}
 	}

@@ -30,6 +30,7 @@ const (
 	installTimeout  = 30 * time.Minute
 	nodeSetupLimit  = 10 * time.Minute
 	logFlushPeriod  = 250 * time.Millisecond
+	pipeWaitDelay   = 5 * time.Second
 	runIDEnv        = "HH_AUTOMATION_RUN_ID"
 	installRunnerID = "__npm-install__"
 
@@ -249,7 +250,7 @@ func (proc *process) run(ctx context.Context, onStarted func(int), onFinish func
 		result.Status = StatusKilled
 	case proc.timeout:
 		result.Status, result.Error = StatusTimeout, fmt.Sprintf("timed out after %s", timeout)
-	case waitErr == nil:
+	case waitErr == nil, errors.Is(waitErr, exec.ErrWaitDelay):
 		result.Status = StatusSucceeded
 	default:
 		result.Status = StatusFailed
@@ -305,6 +306,8 @@ func (proc *process) command(token string) (*exec.Cmd, error) {
 	}
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
+	// A child that outlives the script keeps the output pipe open; do not wait for it.
+	cmd.WaitDelay = pipeWaitDelay
 	return cmd, nil
 }
 

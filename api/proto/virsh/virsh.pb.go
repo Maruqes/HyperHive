@@ -2665,8 +2665,12 @@ type CPUPinningResponse struct {
 	HyperThreading bool                   `protobuf:"varint,5,opt,name=hyper_threading,json=hyperThreading,proto3" json:"hyper_threading,omitempty"`
 	SocketId       int32                  `protobuf:"varint,6,opt,name=socket_id,json=socketId,proto3" json:"socket_id,omitempty"`
 	EmulatorCpuset string                 `protobuf:"bytes,7,opt,name=emulator_cpuset,json=emulatorCpuset,proto3" json:"emulator_cpuset,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// True when the vCPUs own every isolated core of socket_id and the emulator runs elsewhere.
+	SocketDedicated bool `protobuf:"varint,8,opt,name=socket_dedicated,json=socketDedicated,proto3" json:"socket_dedicated,omitempty"`
+	// Host NUMA nodes the VM memory is bound to (for example "0"); empty when not bound.
+	MemoryNodeset string `protobuf:"bytes,9,opt,name=memory_nodeset,json=memoryNodeset,proto3" json:"memory_nodeset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CPUPinningResponse) Reset() {
@@ -2748,6 +2752,133 @@ func (x *CPUPinningResponse) GetEmulatorCpuset() string {
 	return ""
 }
 
+func (x *CPUPinningResponse) GetSocketDedicated() bool {
+	if x != nil {
+		return x.SocketDedicated
+	}
+	return false
+}
+
+func (x *CPUPinningResponse) GetMemoryNodeset() string {
+	if x != nil {
+		return x.MemoryNodeset
+	}
+	return ""
+}
+
+type DedicateSocketRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	VmName        string                 `protobuf:"bytes,1,opt,name=vm_name,json=vmName,proto3" json:"vm_name,omitempty"`
+	SocketId      int32                  `protobuf:"varint,2,opt,name=socket_id,json=socketId,proto3" json:"socket_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DedicateSocketRequest) Reset() {
+	*x = DedicateSocketRequest{}
+	mi := &file_virsh_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DedicateSocketRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DedicateSocketRequest) ProtoMessage() {}
+
+func (x *DedicateSocketRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_virsh_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DedicateSocketRequest.ProtoReflect.Descriptor instead.
+func (*DedicateSocketRequest) Descriptor() ([]byte, []int) {
+	return file_virsh_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *DedicateSocketRequest) GetVmName() string {
+	if x != nil {
+		return x.VmName
+	}
+	return ""
+}
+
+func (x *DedicateSocketRequest) GetSocketId() int32 {
+	if x != nil {
+		return x.SocketId
+	}
+	return 0
+}
+
+type NUMANodeInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        int32                  `protobuf:"varint,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	TotalMemoryMb int32                  `protobuf:"varint,2,opt,name=total_memory_mb,json=totalMemoryMb,proto3" json:"total_memory_mb,omitempty"`
+	// Free plus reclaimable memory at the time of the call.
+	AvailableMemoryMb int32 `protobuf:"varint,3,opt,name=available_memory_mb,json=availableMemoryMb,proto3" json:"available_memory_mb,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *NUMANodeInfo) Reset() {
+	*x = NUMANodeInfo{}
+	mi := &file_virsh_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NUMANodeInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NUMANodeInfo) ProtoMessage() {}
+
+func (x *NUMANodeInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_virsh_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NUMANodeInfo.ProtoReflect.Descriptor instead.
+func (*NUMANodeInfo) Descriptor() ([]byte, []int) {
+	return file_virsh_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *NUMANodeInfo) GetNodeId() int32 {
+	if x != nil {
+		return x.NodeId
+	}
+	return 0
+}
+
+func (x *NUMANodeInfo) GetTotalMemoryMb() int32 {
+	if x != nil {
+		return x.TotalMemoryMb
+	}
+	return 0
+}
+
+func (x *NUMANodeInfo) GetAvailableMemoryMb() int32 {
+	if x != nil {
+		return x.AvailableMemoryMb
+	}
+	return 0
+}
+
 type CPUCoreInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CoreIndex     int32                  `protobuf:"varint,1,opt,name=core_index,json=coreIndex,proto3" json:"core_index,omitempty"`
@@ -2759,7 +2890,7 @@ type CPUCoreInfo struct {
 
 func (x *CPUCoreInfo) Reset() {
 	*x = CPUCoreInfo{}
-	mi := &file_virsh_proto_msgTypes[42]
+	mi := &file_virsh_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2771,7 +2902,7 @@ func (x *CPUCoreInfo) String() string {
 func (*CPUCoreInfo) ProtoMessage() {}
 
 func (x *CPUCoreInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[42]
+	mi := &file_virsh_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2784,7 +2915,7 @@ func (x *CPUCoreInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CPUCoreInfo.ProtoReflect.Descriptor instead.
 func (*CPUCoreInfo) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{42}
+	return file_virsh_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CPUCoreInfo) GetCoreIndex() int32 {
@@ -2809,16 +2940,24 @@ func (x *CPUCoreInfo) GetSiblings() []int32 {
 }
 
 type CPUSocketInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SocketId      int32                  `protobuf:"varint,1,opt,name=socket_id,json=socketId,proto3" json:"socket_id,omitempty"`
-	Cores         []*CPUCoreInfo         `protobuf:"bytes,2,rep,name=cores,proto3" json:"cores,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	SocketId int32                  `protobuf:"varint,1,opt,name=socket_id,json=socketId,proto3" json:"socket_id,omitempty"`
+	Cores    []*CPUCoreInfo         `protobuf:"bytes,2,rep,name=cores,proto3" json:"cores,omitempty"`
+	// Filled only when numa_status is "available".
+	NumaNodes []*NUMANodeInfo `protobuf:"bytes,3,rep,name=numa_nodes,json=numaNodes,proto3" json:"numa_nodes,omitempty"`
+	// Physical core indices isolated on the running kernel.
+	IsolatedCoreIndices []int32 `protobuf:"varint,4,rep,packed,name=isolated_core_indices,json=isolatedCoreIndices,proto3" json:"isolated_core_indices,omitempty"`
+	// VMs, running or off, with vCPUs pinned to the isolated cores of this socket.
+	PinnedVms []string `protobuf:"bytes,5,rep,name=pinned_vms,json=pinnedVms,proto3" json:"pinned_vms,omitempty"`
+	// Why no VM can be given this socket now; empty when it can. VM-specific checks happen in DedicateSocket.
+	DedicateBlockedReason string `protobuf:"bytes,6,opt,name=dedicate_blocked_reason,json=dedicateBlockedReason,proto3" json:"dedicate_blocked_reason,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *CPUSocketInfo) Reset() {
 	*x = CPUSocketInfo{}
-	mi := &file_virsh_proto_msgTypes[43]
+	mi := &file_virsh_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2830,7 +2969,7 @@ func (x *CPUSocketInfo) String() string {
 func (*CPUSocketInfo) ProtoMessage() {}
 
 func (x *CPUSocketInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[43]
+	mi := &file_virsh_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2843,7 +2982,7 @@ func (x *CPUSocketInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CPUSocketInfo.ProtoReflect.Descriptor instead.
 func (*CPUSocketInfo) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{43}
+	return file_virsh_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CPUSocketInfo) GetSocketId() int32 {
@@ -2860,16 +2999,46 @@ func (x *CPUSocketInfo) GetCores() []*CPUCoreInfo {
 	return nil
 }
 
+func (x *CPUSocketInfo) GetNumaNodes() []*NUMANodeInfo {
+	if x != nil {
+		return x.NumaNodes
+	}
+	return nil
+}
+
+func (x *CPUSocketInfo) GetIsolatedCoreIndices() []int32 {
+	if x != nil {
+		return x.IsolatedCoreIndices
+	}
+	return nil
+}
+
+func (x *CPUSocketInfo) GetPinnedVms() []string {
+	if x != nil {
+		return x.PinnedVms
+	}
+	return nil
+}
+
+func (x *CPUSocketInfo) GetDedicateBlockedReason() string {
+	if x != nil {
+		return x.DedicateBlockedReason
+	}
+	return ""
+}
+
 type CPUTopologyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Sockets       []*CPUSocketInfo       `protobuf:"bytes,1,rep,name=sockets,proto3" json:"sockets,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Sockets []*CPUSocketInfo       `protobuf:"bytes,1,rep,name=sockets,proto3" json:"sockets,omitempty"`
+	// "available", "off" (2+ sockets but memory is not split per socket) or "not_needed" (1 socket).
+	NumaStatus    string `protobuf:"bytes,2,opt,name=numa_status,json=numaStatus,proto3" json:"numa_status,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CPUTopologyResponse) Reset() {
 	*x = CPUTopologyResponse{}
-	mi := &file_virsh_proto_msgTypes[44]
+	mi := &file_virsh_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2881,7 +3050,7 @@ func (x *CPUTopologyResponse) String() string {
 func (*CPUTopologyResponse) ProtoMessage() {}
 
 func (x *CPUTopologyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[44]
+	mi := &file_virsh_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2894,7 +3063,7 @@ func (x *CPUTopologyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CPUTopologyResponse.ProtoReflect.Descriptor instead.
 func (*CPUTopologyResponse) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{44}
+	return file_virsh_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CPUTopologyResponse) GetSockets() []*CPUSocketInfo {
@@ -2902,6 +3071,13 @@ func (x *CPUTopologyResponse) GetSockets() []*CPUSocketInfo {
 		return x.Sockets
 	}
 	return nil
+}
+
+func (x *CPUTopologyResponse) GetNumaStatus() string {
+	if x != nil {
+		return x.NumaStatus
+	}
+	return ""
 }
 
 type TunedAdmProfileInfo struct {
@@ -2915,7 +3091,7 @@ type TunedAdmProfileInfo struct {
 
 func (x *TunedAdmProfileInfo) Reset() {
 	*x = TunedAdmProfileInfo{}
-	mi := &file_virsh_proto_msgTypes[45]
+	mi := &file_virsh_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2927,7 +3103,7 @@ func (x *TunedAdmProfileInfo) String() string {
 func (*TunedAdmProfileInfo) ProtoMessage() {}
 
 func (x *TunedAdmProfileInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[45]
+	mi := &file_virsh_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2940,7 +3116,7 @@ func (x *TunedAdmProfileInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunedAdmProfileInfo.ProtoReflect.Descriptor instead.
 func (*TunedAdmProfileInfo) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{45}
+	return file_virsh_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *TunedAdmProfileInfo) GetName() string {
@@ -2974,7 +3150,7 @@ type TunedAdmProfilesResponse struct {
 
 func (x *TunedAdmProfilesResponse) Reset() {
 	*x = TunedAdmProfilesResponse{}
-	mi := &file_virsh_proto_msgTypes[46]
+	mi := &file_virsh_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2986,7 +3162,7 @@ func (x *TunedAdmProfilesResponse) String() string {
 func (*TunedAdmProfilesResponse) ProtoMessage() {}
 
 func (x *TunedAdmProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[46]
+	mi := &file_virsh_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2999,7 +3175,7 @@ func (x *TunedAdmProfilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TunedAdmProfilesResponse.ProtoReflect.Descriptor instead.
 func (*TunedAdmProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{46}
+	return file_virsh_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *TunedAdmProfilesResponse) GetProfiles() []*TunedAdmProfileInfo {
@@ -3025,7 +3201,7 @@ type SetTunedAdmProfileRequest struct {
 
 func (x *SetTunedAdmProfileRequest) Reset() {
 	*x = SetTunedAdmProfileRequest{}
-	mi := &file_virsh_proto_msgTypes[47]
+	mi := &file_virsh_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3037,7 +3213,7 @@ func (x *SetTunedAdmProfileRequest) String() string {
 func (*SetTunedAdmProfileRequest) ProtoMessage() {}
 
 func (x *SetTunedAdmProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[47]
+	mi := &file_virsh_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3050,7 +3226,7 @@ func (x *SetTunedAdmProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTunedAdmProfileRequest.ProtoReflect.Descriptor instead.
 func (*SetTunedAdmProfileRequest) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{47}
+	return file_virsh_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SetTunedAdmProfileRequest) GetProfile() string {
@@ -3071,7 +3247,7 @@ type SetTunedAdmProfileResponse struct {
 
 func (x *SetTunedAdmProfileResponse) Reset() {
 	*x = SetTunedAdmProfileResponse{}
-	mi := &file_virsh_proto_msgTypes[48]
+	mi := &file_virsh_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3083,7 +3259,7 @@ func (x *SetTunedAdmProfileResponse) String() string {
 func (*SetTunedAdmProfileResponse) ProtoMessage() {}
 
 func (x *SetTunedAdmProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[48]
+	mi := &file_virsh_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3096,7 +3272,7 @@ func (x *SetTunedAdmProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetTunedAdmProfileResponse.ProtoReflect.Descriptor instead.
 func (*SetTunedAdmProfileResponse) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{48}
+	return file_virsh_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SetTunedAdmProfileResponse) GetOk() bool {
@@ -3131,7 +3307,7 @@ type IrqBalanceStateResponse struct {
 
 func (x *IrqBalanceStateResponse) Reset() {
 	*x = IrqBalanceStateResponse{}
-	mi := &file_virsh_proto_msgTypes[49]
+	mi := &file_virsh_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3143,7 +3319,7 @@ func (x *IrqBalanceStateResponse) String() string {
 func (*IrqBalanceStateResponse) ProtoMessage() {}
 
 func (x *IrqBalanceStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[49]
+	mi := &file_virsh_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3156,7 +3332,7 @@ func (x *IrqBalanceStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IrqBalanceStateResponse.ProtoReflect.Descriptor instead.
 func (*IrqBalanceStateResponse) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{49}
+	return file_virsh_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *IrqBalanceStateResponse) GetEnabled() bool {
@@ -3189,7 +3365,7 @@ type SetIrqBalanceStateRequest struct {
 
 func (x *SetIrqBalanceStateRequest) Reset() {
 	*x = SetIrqBalanceStateRequest{}
-	mi := &file_virsh_proto_msgTypes[50]
+	mi := &file_virsh_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3201,7 +3377,7 @@ func (x *SetIrqBalanceStateRequest) String() string {
 func (*SetIrqBalanceStateRequest) ProtoMessage() {}
 
 func (x *SetIrqBalanceStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[50]
+	mi := &file_virsh_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3214,7 +3390,7 @@ func (x *SetIrqBalanceStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIrqBalanceStateRequest.ProtoReflect.Descriptor instead.
 func (*SetIrqBalanceStateRequest) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{50}
+	return file_virsh_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SetIrqBalanceStateRequest) GetEnabled() bool {
@@ -3237,7 +3413,7 @@ type SetIrqBalanceStateResponse struct {
 
 func (x *SetIrqBalanceStateResponse) Reset() {
 	*x = SetIrqBalanceStateResponse{}
-	mi := &file_virsh_proto_msgTypes[51]
+	mi := &file_virsh_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3249,7 +3425,7 @@ func (x *SetIrqBalanceStateResponse) String() string {
 func (*SetIrqBalanceStateResponse) ProtoMessage() {}
 
 func (x *SetIrqBalanceStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[51]
+	mi := &file_virsh_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3262,7 +3438,7 @@ func (x *SetIrqBalanceStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetIrqBalanceStateResponse.ProtoReflect.Descriptor instead.
 func (*SetIrqBalanceStateResponse) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{51}
+	return file_virsh_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *SetIrqBalanceStateResponse) GetOk() bool {
@@ -3310,7 +3486,7 @@ type HostCoreIsolationSocketSelection struct {
 
 func (x *HostCoreIsolationSocketSelection) Reset() {
 	*x = HostCoreIsolationSocketSelection{}
-	mi := &file_virsh_proto_msgTypes[52]
+	mi := &file_virsh_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3322,7 +3498,7 @@ func (x *HostCoreIsolationSocketSelection) String() string {
 func (*HostCoreIsolationSocketSelection) ProtoMessage() {}
 
 func (x *HostCoreIsolationSocketSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[52]
+	mi := &file_virsh_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3335,7 +3511,7 @@ func (x *HostCoreIsolationSocketSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCoreIsolationSocketSelection.ProtoReflect.Descriptor instead.
 func (*HostCoreIsolationSocketSelection) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{52}
+	return file_virsh_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *HostCoreIsolationSocketSelection) GetSocketId() int32 {
@@ -3361,7 +3537,7 @@ type SetHostCoreIsolationRequest struct {
 
 func (x *SetHostCoreIsolationRequest) Reset() {
 	*x = SetHostCoreIsolationRequest{}
-	mi := &file_virsh_proto_msgTypes[53]
+	mi := &file_virsh_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3373,7 +3549,7 @@ func (x *SetHostCoreIsolationRequest) String() string {
 func (*SetHostCoreIsolationRequest) ProtoMessage() {}
 
 func (x *SetHostCoreIsolationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[53]
+	mi := &file_virsh_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3386,7 +3562,7 @@ func (x *SetHostCoreIsolationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHostCoreIsolationRequest.ProtoReflect.Descriptor instead.
 func (*SetHostCoreIsolationRequest) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{53}
+	return file_virsh_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *SetHostCoreIsolationRequest) GetSockets() []*HostCoreIsolationSocketSelection {
@@ -3402,13 +3578,15 @@ type HostCoreIsolationSocketState struct {
 	TotalPhysicalCores  int32                  `protobuf:"varint,2,opt,name=total_physical_cores,json=totalPhysicalCores,proto3" json:"total_physical_cores,omitempty"`
 	MaxIsolatableCores  int32                  `protobuf:"varint,3,opt,name=max_isolatable_cores,json=maxIsolatableCores,proto3" json:"max_isolatable_cores,omitempty"`
 	IsolatedCoreIndices []int32                `protobuf:"varint,4,rep,packed,name=isolated_core_indices,json=isolatedCoreIndices,proto3" json:"isolated_core_indices,omitempty"`
+	// Core indices always kept for the host (the core holding CPU 0).
+	ReservedCoreIndices []int32 `protobuf:"varint,5,rep,packed,name=reserved_core_indices,json=reservedCoreIndices,proto3" json:"reserved_core_indices,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache
 }
 
 func (x *HostCoreIsolationSocketState) Reset() {
 	*x = HostCoreIsolationSocketState{}
-	mi := &file_virsh_proto_msgTypes[54]
+	mi := &file_virsh_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3420,7 +3598,7 @@ func (x *HostCoreIsolationSocketState) String() string {
 func (*HostCoreIsolationSocketState) ProtoMessage() {}
 
 func (x *HostCoreIsolationSocketState) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[54]
+	mi := &file_virsh_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3433,7 +3611,7 @@ func (x *HostCoreIsolationSocketState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCoreIsolationSocketState.ProtoReflect.Descriptor instead.
 func (*HostCoreIsolationSocketState) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{54}
+	return file_virsh_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *HostCoreIsolationSocketState) GetSocketId() int32 {
@@ -3464,6 +3642,13 @@ func (x *HostCoreIsolationSocketState) GetIsolatedCoreIndices() []int32 {
 	return nil
 }
 
+func (x *HostCoreIsolationSocketState) GetReservedCoreIndices() []int32 {
+	if x != nil {
+		return x.ReservedCoreIndices
+	}
+	return nil
+}
+
 type HostCoreIsolationStateResponse struct {
 	state          protoimpl.MessageState          `protogen:"open.v1"`
 	Enabled        bool                            `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
@@ -3476,13 +3661,15 @@ type HostCoreIsolationStateResponse struct {
 	ConfiguredCpus []int32                         `protobuf:"varint,8,rep,packed,name=configured_cpus,json=configuredCpus,proto3" json:"configured_cpus,omitempty"`
 	ActiveCpus     []int32                         `protobuf:"varint,9,rep,packed,name=active_cpus,json=activeCpus,proto3" json:"active_cpus,omitempty"`
 	Sockets        []*HostCoreIsolationSocketState `protobuf:"bytes,10,rep,name=sockets,proto3" json:"sockets,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Limit across all sockets; each socket's max_isolatable_cores also applies.
+	MaxIsolatableCoresTotal int32 `protobuf:"varint,11,opt,name=max_isolatable_cores_total,json=maxIsolatableCoresTotal,proto3" json:"max_isolatable_cores_total,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *HostCoreIsolationStateResponse) Reset() {
 	*x = HostCoreIsolationStateResponse{}
-	mi := &file_virsh_proto_msgTypes[55]
+	mi := &file_virsh_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3494,7 +3681,7 @@ func (x *HostCoreIsolationStateResponse) String() string {
 func (*HostCoreIsolationStateResponse) ProtoMessage() {}
 
 func (x *HostCoreIsolationStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[55]
+	mi := &file_virsh_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3507,7 +3694,7 @@ func (x *HostCoreIsolationStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostCoreIsolationStateResponse.ProtoReflect.Descriptor instead.
 func (*HostCoreIsolationStateResponse) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{55}
+	return file_virsh_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *HostCoreIsolationStateResponse) GetEnabled() bool {
@@ -3580,6 +3767,13 @@ func (x *HostCoreIsolationStateResponse) GetSockets() []*HostCoreIsolationSocket
 	return nil
 }
 
+func (x *HostCoreIsolationStateResponse) GetMaxIsolatableCoresTotal() int32 {
+	if x != nil {
+		return x.MaxIsolatableCoresTotal
+	}
+	return 0
+}
+
 type SetHostHugePagesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	PageSize      string                 `protobuf:"bytes,1,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -3590,7 +3784,7 @@ type SetHostHugePagesRequest struct {
 
 func (x *SetHostHugePagesRequest) Reset() {
 	*x = SetHostHugePagesRequest{}
-	mi := &file_virsh_proto_msgTypes[56]
+	mi := &file_virsh_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3602,7 +3796,7 @@ func (x *SetHostHugePagesRequest) String() string {
 func (*SetHostHugePagesRequest) ProtoMessage() {}
 
 func (x *SetHostHugePagesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[56]
+	mi := &file_virsh_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3615,7 +3809,7 @@ func (x *SetHostHugePagesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetHostHugePagesRequest.ProtoReflect.Descriptor instead.
 func (*SetHostHugePagesRequest) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{56}
+	return file_virsh_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *SetHostHugePagesRequest) GetPageSize() string {
@@ -3653,7 +3847,7 @@ type HostHugePagesStateResponse struct {
 
 func (x *HostHugePagesStateResponse) Reset() {
 	*x = HostHugePagesStateResponse{}
-	mi := &file_virsh_proto_msgTypes[57]
+	mi := &file_virsh_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3665,7 +3859,7 @@ func (x *HostHugePagesStateResponse) String() string {
 func (*HostHugePagesStateResponse) ProtoMessage() {}
 
 func (x *HostHugePagesStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_virsh_proto_msgTypes[57]
+	mi := &file_virsh_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3678,7 +3872,7 @@ func (x *HostHugePagesStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostHugePagesStateResponse.ProtoReflect.Descriptor instead.
 func (*HostHugePagesStateResponse) Descriptor() ([]byte, []int) {
-	return file_virsh_proto_rawDescGZIP(), []int{57}
+	return file_virsh_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *HostHugePagesStateResponse) GetEnabled() bool {
@@ -3974,7 +4168,7 @@ const file_virsh_proto_rawDesc = "" +
 	"\x0eCPUPinningInfo\x12\x12\n" +
 	"\x04vcpu\x18\x01 \x01(\x05R\x04vcpu\x12\x16\n" +
 	"\x06cpuset\x18\x02 \x01(\tR\x06cpuset\x12\x13\n" +
-	"\x05is_ht\x18\x03 \x01(\bR\x04isHt\"\x8d\x02\n" +
+	"\x05is_ht\x18\x03 \x01(\bR\x04isHt\"\xdf\x02\n" +
 	"\x12CPUPinningResponse\x12\x1f\n" +
 	"\vhas_pinning\x18\x01 \x01(\bR\n" +
 	"hasPinning\x12)\n" +
@@ -3984,18 +4178,35 @@ const file_virsh_proto_rawDesc = "" +
 	"\trange_end\x18\x04 \x01(\x05R\brangeEnd\x12'\n" +
 	"\x0fhyper_threading\x18\x05 \x01(\bR\x0ehyperThreading\x12\x1b\n" +
 	"\tsocket_id\x18\x06 \x01(\x05R\bsocketId\x12'\n" +
-	"\x0femulator_cpuset\x18\a \x01(\tR\x0eemulatorCpuset\"i\n" +
+	"\x0femulator_cpuset\x18\a \x01(\tR\x0eemulatorCpuset\x12)\n" +
+	"\x10socket_dedicated\x18\b \x01(\bR\x0fsocketDedicated\x12%\n" +
+	"\x0ememory_nodeset\x18\t \x01(\tR\rmemoryNodeset\"M\n" +
+	"\x15DedicateSocketRequest\x12\x17\n" +
+	"\avm_name\x18\x01 \x01(\tR\x06vmName\x12\x1b\n" +
+	"\tsocket_id\x18\x02 \x01(\x05R\bsocketId\"\x7f\n" +
+	"\fNUMANodeInfo\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\x05R\x06nodeId\x12&\n" +
+	"\x0ftotal_memory_mb\x18\x02 \x01(\x05R\rtotalMemoryMb\x12.\n" +
+	"\x13available_memory_mb\x18\x03 \x01(\x05R\x11availableMemoryMb\"i\n" +
 	"\vCPUCoreInfo\x12\x1d\n" +
 	"\n" +
 	"core_index\x18\x01 \x01(\x05R\tcoreIndex\x12\x1f\n" +
 	"\vphysical_id\x18\x02 \x01(\x05R\n" +
 	"physicalId\x12\x1a\n" +
-	"\bsiblings\x18\x03 \x03(\x05R\bsiblings\"V\n" +
+	"\bsiblings\x18\x03 \x03(\x05R\bsiblings\"\x95\x02\n" +
 	"\rCPUSocketInfo\x12\x1b\n" +
 	"\tsocket_id\x18\x01 \x01(\x05R\bsocketId\x12(\n" +
-	"\x05cores\x18\x02 \x03(\v2\x12.virsh.CPUCoreInfoR\x05cores\"E\n" +
+	"\x05cores\x18\x02 \x03(\v2\x12.virsh.CPUCoreInfoR\x05cores\x122\n" +
+	"\n" +
+	"numa_nodes\x18\x03 \x03(\v2\x13.virsh.NUMANodeInfoR\tnumaNodes\x122\n" +
+	"\x15isolated_core_indices\x18\x04 \x03(\x05R\x13isolatedCoreIndices\x12\x1d\n" +
+	"\n" +
+	"pinned_vms\x18\x05 \x03(\tR\tpinnedVms\x126\n" +
+	"\x17dedicate_blocked_reason\x18\x06 \x01(\tR\x15dedicateBlockedReason\"f\n" +
 	"\x13CPUTopologyResponse\x12.\n" +
-	"\asockets\x18\x01 \x03(\v2\x14.virsh.CPUSocketInfoR\asockets\"c\n" +
+	"\asockets\x18\x01 \x03(\v2\x14.virsh.CPUSocketInfoR\asockets\x12\x1f\n" +
+	"\vnuma_status\x18\x02 \x01(\tR\n" +
+	"numaStatus\"c\n" +
 	"\x13TunedAdmProfileInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x16\n" +
@@ -4025,12 +4236,13 @@ const file_virsh_proto_rawDesc = "" +
 	"\tsocket_id\x18\x01 \x01(\x05R\bsocketId\x12!\n" +
 	"\fcore_indices\x18\x02 \x03(\x05R\vcoreIndices\"`\n" +
 	"\x1bSetHostCoreIsolationRequest\x12A\n" +
-	"\asockets\x18\x01 \x03(\v2'.virsh.HostCoreIsolationSocketSelectionR\asockets\"\xd3\x01\n" +
+	"\asockets\x18\x01 \x03(\v2'.virsh.HostCoreIsolationSocketSelectionR\asockets\"\x87\x02\n" +
 	"\x1cHostCoreIsolationSocketState\x12\x1b\n" +
 	"\tsocket_id\x18\x01 \x01(\x05R\bsocketId\x120\n" +
 	"\x14total_physical_cores\x18\x02 \x01(\x05R\x12totalPhysicalCores\x120\n" +
 	"\x14max_isolatable_cores\x18\x03 \x01(\x05R\x12maxIsolatableCores\x122\n" +
-	"\x15isolated_core_indices\x18\x04 \x03(\x05R\x13isolatedCoreIndices\"\x85\x03\n" +
+	"\x15isolated_core_indices\x18\x04 \x03(\x05R\x13isolatedCoreIndices\x122\n" +
+	"\x15reserved_core_indices\x18\x05 \x03(\x05R\x13reservedCoreIndices\"\xc2\x03\n" +
 	"\x1eHostCoreIsolationStateResponse\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12'\n" +
 	"\x0freboot_required\x18\x02 \x01(\bR\x0erebootRequired\x12\x18\n" +
@@ -4043,7 +4255,8 @@ const file_virsh_proto_rawDesc = "" +
 	"\vactive_cpus\x18\t \x03(\x05R\n" +
 	"activeCpus\x12=\n" +
 	"\asockets\x18\n" +
-	" \x03(\v2#.virsh.HostCoreIsolationSocketStateR\asockets\"U\n" +
+	" \x03(\v2#.virsh.HostCoreIsolationSocketStateR\asockets\x12;\n" +
+	"\x1amax_isolatable_cores_total\x18\v \x01(\x05R\x17maxIsolatableCoresTotal\"U\n" +
 	"\x17SetHostHugePagesRequest\x12\x1b\n" +
 	"\tpage_size\x18\x01 \x01(\tR\bpageSize\x12\x1d\n" +
 	"\n" +
@@ -4076,7 +4289,7 @@ const file_virsh_proto_rawDesc = "" +
 	"\aSHUTOFF\x10\x05\x12\v\n" +
 	"\aCRASHED\x10\x06\x12\x0f\n" +
 	"\vPMSUSPENDED\x10\a\x12\v\n" +
-	"\aNOSTATE\x10\b2\xee\x1d\n" +
+	"\aNOSTATE\x10\b2\xb1\x1e\n" +
 	"\x11SlaveVirshService\x12D\n" +
 	"\x13GetHostBootSnapshot\x12\f.virsh.Empty\x1a\x1f.virsh.HostBootSnapshotResponse\x12D\n" +
 	"\x13GetVMInterfaceStats\x12\f.virsh.Empty\x1a\x1f.virsh.VMInterfaceStatsResponse\x12E\n" +
@@ -4130,7 +4343,8 @@ const file_virsh_proto_rawDesc = "" +
 	"\x0fApplyCPUPinning\x12\x18.virsh.CPUPinningRequest\x1a\x11.virsh.OkResponse\x12@\n" +
 	"\x10RemoveCPUPinning\x12\x19.virsh.GetVmByNameRequest\x1a\x11.virsh.OkResponse\x12E\n" +
 	"\rGetCPUPinning\x12\x19.virsh.GetVmByNameRequest\x1a\x19.virsh.CPUPinningResponse\x12:\n" +
-	"\x0eGetCPUTopology\x12\f.virsh.Empty\x1a\x1a.virsh.CPUTopologyResponse\x12D\n" +
+	"\x0eGetCPUTopology\x12\f.virsh.Empty\x1a\x1a.virsh.CPUTopologyResponse\x12A\n" +
+	"\x0eDedicateSocket\x12\x1c.virsh.DedicateSocketRequest\x1a\x11.virsh.OkResponse\x12D\n" +
 	"\x13GetTunedAdmProfiles\x12\f.virsh.Empty\x1a\x1f.virsh.TunedAdmProfilesResponse\x12Y\n" +
 	"\x12SetTunedAdmProfile\x12 .virsh.SetTunedAdmProfileRequest\x1a!.virsh.SetTunedAdmProfileResponse\x12B\n" +
 	"\x12GetIrqBalanceState\x12\f.virsh.Empty\x1a\x1e.virsh.IrqBalanceStateResponse\x12Y\n" +
@@ -4155,7 +4369,7 @@ func file_virsh_proto_rawDescGZIP() []byte {
 }
 
 var file_virsh_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_virsh_proto_msgTypes = make([]protoimpl.MessageInfo, 58)
+var file_virsh_proto_msgTypes = make([]protoimpl.MessageInfo, 60)
 var file_virsh_proto_goTypes = []any{
 	(VmState)(0),                             // 0: virsh.VmState
 	(*Empty)(nil),                            // 1: virsh.Empty
@@ -4200,22 +4414,24 @@ var file_virsh_proto_goTypes = []any{
 	(*CPUPinningRequest)(nil),                // 40: virsh.CPUPinningRequest
 	(*CPUPinningInfo)(nil),                   // 41: virsh.CPUPinningInfo
 	(*CPUPinningResponse)(nil),               // 42: virsh.CPUPinningResponse
-	(*CPUCoreInfo)(nil),                      // 43: virsh.CPUCoreInfo
-	(*CPUSocketInfo)(nil),                    // 44: virsh.CPUSocketInfo
-	(*CPUTopologyResponse)(nil),              // 45: virsh.CPUTopologyResponse
-	(*TunedAdmProfileInfo)(nil),              // 46: virsh.TunedAdmProfileInfo
-	(*TunedAdmProfilesResponse)(nil),         // 47: virsh.TunedAdmProfilesResponse
-	(*SetTunedAdmProfileRequest)(nil),        // 48: virsh.SetTunedAdmProfileRequest
-	(*SetTunedAdmProfileResponse)(nil),       // 49: virsh.SetTunedAdmProfileResponse
-	(*IrqBalanceStateResponse)(nil),          // 50: virsh.IrqBalanceStateResponse
-	(*SetIrqBalanceStateRequest)(nil),        // 51: virsh.SetIrqBalanceStateRequest
-	(*SetIrqBalanceStateResponse)(nil),       // 52: virsh.SetIrqBalanceStateResponse
-	(*HostCoreIsolationSocketSelection)(nil), // 53: virsh.HostCoreIsolationSocketSelection
-	(*SetHostCoreIsolationRequest)(nil),      // 54: virsh.SetHostCoreIsolationRequest
-	(*HostCoreIsolationSocketState)(nil),     // 55: virsh.HostCoreIsolationSocketState
-	(*HostCoreIsolationStateResponse)(nil),   // 56: virsh.HostCoreIsolationStateResponse
-	(*SetHostHugePagesRequest)(nil),          // 57: virsh.SetHostHugePagesRequest
-	(*HostHugePagesStateResponse)(nil),       // 58: virsh.HostHugePagesStateResponse
+	(*DedicateSocketRequest)(nil),            // 43: virsh.DedicateSocketRequest
+	(*NUMANodeInfo)(nil),                     // 44: virsh.NUMANodeInfo
+	(*CPUCoreInfo)(nil),                      // 45: virsh.CPUCoreInfo
+	(*CPUSocketInfo)(nil),                    // 46: virsh.CPUSocketInfo
+	(*CPUTopologyResponse)(nil),              // 47: virsh.CPUTopologyResponse
+	(*TunedAdmProfileInfo)(nil),              // 48: virsh.TunedAdmProfileInfo
+	(*TunedAdmProfilesResponse)(nil),         // 49: virsh.TunedAdmProfilesResponse
+	(*SetTunedAdmProfileRequest)(nil),        // 50: virsh.SetTunedAdmProfileRequest
+	(*SetTunedAdmProfileResponse)(nil),       // 51: virsh.SetTunedAdmProfileResponse
+	(*IrqBalanceStateResponse)(nil),          // 52: virsh.IrqBalanceStateResponse
+	(*SetIrqBalanceStateRequest)(nil),        // 53: virsh.SetIrqBalanceStateRequest
+	(*SetIrqBalanceStateResponse)(nil),       // 54: virsh.SetIrqBalanceStateResponse
+	(*HostCoreIsolationSocketSelection)(nil), // 55: virsh.HostCoreIsolationSocketSelection
+	(*SetHostCoreIsolationRequest)(nil),      // 56: virsh.SetHostCoreIsolationRequest
+	(*HostCoreIsolationSocketState)(nil),     // 57: virsh.HostCoreIsolationSocketState
+	(*HostCoreIsolationStateResponse)(nil),   // 58: virsh.HostCoreIsolationStateResponse
+	(*SetHostHugePagesRequest)(nil),          // 59: virsh.SetHostHugePagesRequest
+	(*HostHugePagesStateResponse)(nil),       // 60: virsh.HostHugePagesStateResponse
 }
 var file_virsh_proto_depIdxs = []int32{
 	0,  // 0: virsh.Vm.state:type_name -> virsh.VmState
@@ -4225,136 +4441,139 @@ var file_virsh_proto_depIdxs = []int32{
 	5,  // 4: virsh.GetAllVmsResponse.vms:type_name -> virsh.Vm
 	38, // 5: virsh.HostBootSnapshotResponse.entries:type_name -> virsh.HostBootEntry
 	41, // 6: virsh.CPUPinningResponse.pins:type_name -> virsh.CPUPinningInfo
-	43, // 7: virsh.CPUSocketInfo.cores:type_name -> virsh.CPUCoreInfo
-	44, // 8: virsh.CPUTopologyResponse.sockets:type_name -> virsh.CPUSocketInfo
-	46, // 9: virsh.TunedAdmProfilesResponse.profiles:type_name -> virsh.TunedAdmProfileInfo
-	53, // 10: virsh.SetHostCoreIsolationRequest.sockets:type_name -> virsh.HostCoreIsolationSocketSelection
-	55, // 11: virsh.HostCoreIsolationStateResponse.sockets:type_name -> virsh.HostCoreIsolationSocketState
-	1,  // 12: virsh.SlaveVirshService.GetHostBootSnapshot:input_type -> virsh.Empty
-	1,  // 13: virsh.SlaveVirshService.GetVMInterfaceStats:input_type -> virsh.Empty
-	7,  // 14: virsh.SlaveVirshService.GetVMSnapshot:input_type -> virsh.GetVmByNameRequest
-	1,  // 15: virsh.SlaveVirshService.GetCpuFeatures:input_type -> virsh.Empty
-	1,  // 16: virsh.SlaveVirshService.GetCPUXML:input_type -> virsh.Empty
-	7,  // 17: virsh.SlaveVirshService.GetVMCPUXml:input_type -> virsh.GetVmByNameRequest
-	15, // 18: virsh.SlaveVirshService.UpdateVMCPUXml:input_type -> virsh.UpdateVMCPUXmlRequest
-	7,  // 19: virsh.SlaveVirshService.GetVMXml:input_type -> virsh.GetVmByNameRequest
-	16, // 20: virsh.SlaveVirshService.UpdateVMXml:input_type -> virsh.UpdateVMXmlRequest
-	3,  // 21: virsh.SlaveVirshService.CreateVm:input_type -> virsh.CreateVmRequest
-	12, // 22: virsh.SlaveVirshService.MigrateVM:input_type -> virsh.MigrateVmRequest
-	5,  // 23: virsh.SlaveVirshService.ShutdownVM:input_type -> virsh.Vm
-	5,  // 24: virsh.SlaveVirshService.ForceShutdownVM:input_type -> virsh.Vm
-	5,  // 25: virsh.SlaveVirshService.StartVM:input_type -> virsh.Vm
-	5,  // 26: virsh.SlaveVirshService.RemoveVM:input_type -> virsh.Vm
-	5,  // 27: virsh.SlaveVirshService.RestartVM:input_type -> virsh.Vm
-	5,  // 28: virsh.SlaveVirshService.PauseVM:input_type -> virsh.Vm
-	5,  // 29: virsh.SlaveVirshService.ResumeVM:input_type -> virsh.Vm
-	5,  // 30: virsh.SlaveVirshService.UndefineVM:input_type -> virsh.Vm
-	1,  // 31: virsh.SlaveVirshService.GetAllVms:input_type -> virsh.Empty
-	7,  // 32: virsh.SlaveVirshService.GetVmByName:input_type -> virsh.GetVmByNameRequest
-	5,  // 33: virsh.SlaveVirshService.RemoveIsoFromVm:input_type -> virsh.Vm
-	18, // 34: virsh.SlaveVirshService.ChangeNetwork:input_type -> virsh.ChangeNetworkReq
-	7,  // 35: virsh.SlaveVirshService.AddNoVNCVideo:input_type -> virsh.GetVmByNameRequest
-	7,  // 36: virsh.SlaveVirshService.RemoveNoVNCVideo:input_type -> virsh.GetVmByNameRequest
-	7,  // 37: virsh.SlaveVirshService.GetNoVNCVideo:input_type -> virsh.GetVmByNameRequest
-	7,  // 38: virsh.SlaveVirshService.GetMemoryBallooning:input_type -> virsh.GetVmByNameRequest
-	22, // 39: virsh.SlaveVirshService.SetMemoryBallooning:input_type -> virsh.SetMemoryBallooningRequest
-	7,  // 40: virsh.SlaveVirshService.GetHugePages:input_type -> virsh.GetVmByNameRequest
-	24, // 41: virsh.SlaveVirshService.SetHugePages:input_type -> virsh.SetHugePagesRequest
-	1,  // 42: virsh.SlaveVirshService.ListMachineTypes:input_type -> virsh.Empty
-	27, // 43: virsh.SlaveVirshService.SetMachineType:input_type -> virsh.SetMachineTypeRequest
-	7,  // 44: virsh.SlaveVirshService.GetKVMHidden:input_type -> virsh.GetVmByNameRequest
-	29, // 45: virsh.SlaveVirshService.SetKVMHidden:input_type -> virsh.SetKVMHiddenRequest
-	7,  // 46: virsh.SlaveVirshService.GetHyperV:input_type -> virsh.GetVmByNameRequest
-	31, // 47: virsh.SlaveVirshService.SetHyperV:input_type -> virsh.SetHyperVRequest
-	7,  // 48: virsh.SlaveVirshService.GetTPM:input_type -> virsh.GetVmByNameRequest
-	33, // 49: virsh.SlaveVirshService.SetTPM:input_type -> virsh.SetTPMRequest
-	35, // 50: virsh.SlaveVirshService.AttachExternalDisk:input_type -> virsh.ExternalDiskRequest
-	35, // 51: virsh.SlaveVirshService.DetachExternalDisk:input_type -> virsh.ExternalDiskRequest
-	5,  // 52: virsh.SlaveVirshService.EditVmResources:input_type -> virsh.Vm
-	17, // 53: virsh.SlaveVirshService.ColdMigrateVm:input_type -> virsh.ColdMigrationRequest
-	5,  // 54: virsh.SlaveVirshService.FreezeDisk:input_type -> virsh.Vm
-	5,  // 55: virsh.SlaveVirshService.UnFreezeDisk:input_type -> virsh.Vm
-	19, // 56: virsh.SlaveVirshService.ChangeVmPassword:input_type -> virsh.ChangeVncPassword
-	20, // 57: virsh.SlaveVirshService.AddSSHKey:input_type -> virsh.AddSSHKeyRequest
-	40, // 58: virsh.SlaveVirshService.ApplyCPUPinning:input_type -> virsh.CPUPinningRequest
-	7,  // 59: virsh.SlaveVirshService.RemoveCPUPinning:input_type -> virsh.GetVmByNameRequest
-	7,  // 60: virsh.SlaveVirshService.GetCPUPinning:input_type -> virsh.GetVmByNameRequest
-	1,  // 61: virsh.SlaveVirshService.GetCPUTopology:input_type -> virsh.Empty
-	1,  // 62: virsh.SlaveVirshService.GetTunedAdmProfiles:input_type -> virsh.Empty
-	48, // 63: virsh.SlaveVirshService.SetTunedAdmProfile:input_type -> virsh.SetTunedAdmProfileRequest
-	1,  // 64: virsh.SlaveVirshService.GetIrqBalanceState:input_type -> virsh.Empty
-	51, // 65: virsh.SlaveVirshService.SetIrqBalanceState:input_type -> virsh.SetIrqBalanceStateRequest
-	1,  // 66: virsh.SlaveVirshService.GetHostCoreIsolation:input_type -> virsh.Empty
-	54, // 67: virsh.SlaveVirshService.SetHostCoreIsolation:input_type -> virsh.SetHostCoreIsolationRequest
-	1,  // 68: virsh.SlaveVirshService.RemoveHostCoreIsolation:input_type -> virsh.Empty
-	1,  // 69: virsh.SlaveVirshService.GetHostHugePages:input_type -> virsh.Empty
-	57, // 70: virsh.SlaveVirshService.SetHostHugePages:input_type -> virsh.SetHostHugePagesRequest
-	1,  // 71: virsh.SlaveVirshService.RemoveHostHugePages:input_type -> virsh.Empty
-	39, // 72: virsh.SlaveVirshService.GetHostBootSnapshot:output_type -> virsh.HostBootSnapshotResponse
-	10, // 73: virsh.SlaveVirshService.GetVMInterfaceStats:output_type -> virsh.VMInterfaceStatsResponse
-	37, // 74: virsh.SlaveVirshService.GetVMSnapshot:output_type -> virsh.VMSnapshotResponse
-	2,  // 75: virsh.SlaveVirshService.GetCpuFeatures:output_type -> virsh.GetCpuFeaturesResponse
-	13, // 76: virsh.SlaveVirshService.GetCPUXML:output_type -> virsh.CPUXMLResponse
-	13, // 77: virsh.SlaveVirshService.GetVMCPUXml:output_type -> virsh.CPUXMLResponse
-	4,  // 78: virsh.SlaveVirshService.UpdateVMCPUXml:output_type -> virsh.OkResponse
-	14, // 79: virsh.SlaveVirshService.GetVMXml:output_type -> virsh.VMXMLResponse
-	4,  // 80: virsh.SlaveVirshService.UpdateVMXml:output_type -> virsh.OkResponse
-	4,  // 81: virsh.SlaveVirshService.CreateVm:output_type -> virsh.OkResponse
-	4,  // 82: virsh.SlaveVirshService.MigrateVM:output_type -> virsh.OkResponse
-	4,  // 83: virsh.SlaveVirshService.ShutdownVM:output_type -> virsh.OkResponse
-	4,  // 84: virsh.SlaveVirshService.ForceShutdownVM:output_type -> virsh.OkResponse
-	4,  // 85: virsh.SlaveVirshService.StartVM:output_type -> virsh.OkResponse
-	4,  // 86: virsh.SlaveVirshService.RemoveVM:output_type -> virsh.OkResponse
-	4,  // 87: virsh.SlaveVirshService.RestartVM:output_type -> virsh.OkResponse
-	4,  // 88: virsh.SlaveVirshService.PauseVM:output_type -> virsh.OkResponse
-	4,  // 89: virsh.SlaveVirshService.ResumeVM:output_type -> virsh.OkResponse
-	4,  // 90: virsh.SlaveVirshService.UndefineVM:output_type -> virsh.OkResponse
-	11, // 91: virsh.SlaveVirshService.GetAllVms:output_type -> virsh.GetAllVmsResponse
-	5,  // 92: virsh.SlaveVirshService.GetVmByName:output_type -> virsh.Vm
-	4,  // 93: virsh.SlaveVirshService.RemoveIsoFromVm:output_type -> virsh.OkResponse
-	1,  // 94: virsh.SlaveVirshService.ChangeNetwork:output_type -> virsh.Empty
-	4,  // 95: virsh.SlaveVirshService.AddNoVNCVideo:output_type -> virsh.OkResponse
-	4,  // 96: virsh.SlaveVirshService.RemoveNoVNCVideo:output_type -> virsh.OkResponse
-	21, // 97: virsh.SlaveVirshService.GetNoVNCVideo:output_type -> virsh.GetNoVNCVideoResponse
-	23, // 98: virsh.SlaveVirshService.GetMemoryBallooning:output_type -> virsh.GetMemoryBallooningResponse
-	4,  // 99: virsh.SlaveVirshService.SetMemoryBallooning:output_type -> virsh.OkResponse
-	25, // 100: virsh.SlaveVirshService.GetHugePages:output_type -> virsh.GetHugePagesResponse
-	4,  // 101: virsh.SlaveVirshService.SetHugePages:output_type -> virsh.OkResponse
-	26, // 102: virsh.SlaveVirshService.ListMachineTypes:output_type -> virsh.MachineTypesResponse
-	28, // 103: virsh.SlaveVirshService.SetMachineType:output_type -> virsh.MachineTypeResponse
-	30, // 104: virsh.SlaveVirshService.GetKVMHidden:output_type -> virsh.KVMHiddenResponse
-	30, // 105: virsh.SlaveVirshService.SetKVMHidden:output_type -> virsh.KVMHiddenResponse
-	32, // 106: virsh.SlaveVirshService.GetHyperV:output_type -> virsh.HyperVResponse
-	32, // 107: virsh.SlaveVirshService.SetHyperV:output_type -> virsh.HyperVResponse
-	34, // 108: virsh.SlaveVirshService.GetTPM:output_type -> virsh.TPMResponse
-	34, // 109: virsh.SlaveVirshService.SetTPM:output_type -> virsh.TPMResponse
-	36, // 110: virsh.SlaveVirshService.AttachExternalDisk:output_type -> virsh.ExternalDiskResponse
-	36, // 111: virsh.SlaveVirshService.DetachExternalDisk:output_type -> virsh.ExternalDiskResponse
-	4,  // 112: virsh.SlaveVirshService.EditVmResources:output_type -> virsh.OkResponse
-	4,  // 113: virsh.SlaveVirshService.ColdMigrateVm:output_type -> virsh.OkResponse
-	4,  // 114: virsh.SlaveVirshService.FreezeDisk:output_type -> virsh.OkResponse
-	4,  // 115: virsh.SlaveVirshService.UnFreezeDisk:output_type -> virsh.OkResponse
-	1,  // 116: virsh.SlaveVirshService.ChangeVmPassword:output_type -> virsh.Empty
-	4,  // 117: virsh.SlaveVirshService.AddSSHKey:output_type -> virsh.OkResponse
-	4,  // 118: virsh.SlaveVirshService.ApplyCPUPinning:output_type -> virsh.OkResponse
-	4,  // 119: virsh.SlaveVirshService.RemoveCPUPinning:output_type -> virsh.OkResponse
-	42, // 120: virsh.SlaveVirshService.GetCPUPinning:output_type -> virsh.CPUPinningResponse
-	45, // 121: virsh.SlaveVirshService.GetCPUTopology:output_type -> virsh.CPUTopologyResponse
-	47, // 122: virsh.SlaveVirshService.GetTunedAdmProfiles:output_type -> virsh.TunedAdmProfilesResponse
-	49, // 123: virsh.SlaveVirshService.SetTunedAdmProfile:output_type -> virsh.SetTunedAdmProfileResponse
-	50, // 124: virsh.SlaveVirshService.GetIrqBalanceState:output_type -> virsh.IrqBalanceStateResponse
-	52, // 125: virsh.SlaveVirshService.SetIrqBalanceState:output_type -> virsh.SetIrqBalanceStateResponse
-	56, // 126: virsh.SlaveVirshService.GetHostCoreIsolation:output_type -> virsh.HostCoreIsolationStateResponse
-	56, // 127: virsh.SlaveVirshService.SetHostCoreIsolation:output_type -> virsh.HostCoreIsolationStateResponse
-	56, // 128: virsh.SlaveVirshService.RemoveHostCoreIsolation:output_type -> virsh.HostCoreIsolationStateResponse
-	58, // 129: virsh.SlaveVirshService.GetHostHugePages:output_type -> virsh.HostHugePagesStateResponse
-	58, // 130: virsh.SlaveVirshService.SetHostHugePages:output_type -> virsh.HostHugePagesStateResponse
-	58, // 131: virsh.SlaveVirshService.RemoveHostHugePages:output_type -> virsh.HostHugePagesStateResponse
-	72, // [72:132] is the sub-list for method output_type
-	12, // [12:72] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	45, // 7: virsh.CPUSocketInfo.cores:type_name -> virsh.CPUCoreInfo
+	44, // 8: virsh.CPUSocketInfo.numa_nodes:type_name -> virsh.NUMANodeInfo
+	46, // 9: virsh.CPUTopologyResponse.sockets:type_name -> virsh.CPUSocketInfo
+	48, // 10: virsh.TunedAdmProfilesResponse.profiles:type_name -> virsh.TunedAdmProfileInfo
+	55, // 11: virsh.SetHostCoreIsolationRequest.sockets:type_name -> virsh.HostCoreIsolationSocketSelection
+	57, // 12: virsh.HostCoreIsolationStateResponse.sockets:type_name -> virsh.HostCoreIsolationSocketState
+	1,  // 13: virsh.SlaveVirshService.GetHostBootSnapshot:input_type -> virsh.Empty
+	1,  // 14: virsh.SlaveVirshService.GetVMInterfaceStats:input_type -> virsh.Empty
+	7,  // 15: virsh.SlaveVirshService.GetVMSnapshot:input_type -> virsh.GetVmByNameRequest
+	1,  // 16: virsh.SlaveVirshService.GetCpuFeatures:input_type -> virsh.Empty
+	1,  // 17: virsh.SlaveVirshService.GetCPUXML:input_type -> virsh.Empty
+	7,  // 18: virsh.SlaveVirshService.GetVMCPUXml:input_type -> virsh.GetVmByNameRequest
+	15, // 19: virsh.SlaveVirshService.UpdateVMCPUXml:input_type -> virsh.UpdateVMCPUXmlRequest
+	7,  // 20: virsh.SlaveVirshService.GetVMXml:input_type -> virsh.GetVmByNameRequest
+	16, // 21: virsh.SlaveVirshService.UpdateVMXml:input_type -> virsh.UpdateVMXmlRequest
+	3,  // 22: virsh.SlaveVirshService.CreateVm:input_type -> virsh.CreateVmRequest
+	12, // 23: virsh.SlaveVirshService.MigrateVM:input_type -> virsh.MigrateVmRequest
+	5,  // 24: virsh.SlaveVirshService.ShutdownVM:input_type -> virsh.Vm
+	5,  // 25: virsh.SlaveVirshService.ForceShutdownVM:input_type -> virsh.Vm
+	5,  // 26: virsh.SlaveVirshService.StartVM:input_type -> virsh.Vm
+	5,  // 27: virsh.SlaveVirshService.RemoveVM:input_type -> virsh.Vm
+	5,  // 28: virsh.SlaveVirshService.RestartVM:input_type -> virsh.Vm
+	5,  // 29: virsh.SlaveVirshService.PauseVM:input_type -> virsh.Vm
+	5,  // 30: virsh.SlaveVirshService.ResumeVM:input_type -> virsh.Vm
+	5,  // 31: virsh.SlaveVirshService.UndefineVM:input_type -> virsh.Vm
+	1,  // 32: virsh.SlaveVirshService.GetAllVms:input_type -> virsh.Empty
+	7,  // 33: virsh.SlaveVirshService.GetVmByName:input_type -> virsh.GetVmByNameRequest
+	5,  // 34: virsh.SlaveVirshService.RemoveIsoFromVm:input_type -> virsh.Vm
+	18, // 35: virsh.SlaveVirshService.ChangeNetwork:input_type -> virsh.ChangeNetworkReq
+	7,  // 36: virsh.SlaveVirshService.AddNoVNCVideo:input_type -> virsh.GetVmByNameRequest
+	7,  // 37: virsh.SlaveVirshService.RemoveNoVNCVideo:input_type -> virsh.GetVmByNameRequest
+	7,  // 38: virsh.SlaveVirshService.GetNoVNCVideo:input_type -> virsh.GetVmByNameRequest
+	7,  // 39: virsh.SlaveVirshService.GetMemoryBallooning:input_type -> virsh.GetVmByNameRequest
+	22, // 40: virsh.SlaveVirshService.SetMemoryBallooning:input_type -> virsh.SetMemoryBallooningRequest
+	7,  // 41: virsh.SlaveVirshService.GetHugePages:input_type -> virsh.GetVmByNameRequest
+	24, // 42: virsh.SlaveVirshService.SetHugePages:input_type -> virsh.SetHugePagesRequest
+	1,  // 43: virsh.SlaveVirshService.ListMachineTypes:input_type -> virsh.Empty
+	27, // 44: virsh.SlaveVirshService.SetMachineType:input_type -> virsh.SetMachineTypeRequest
+	7,  // 45: virsh.SlaveVirshService.GetKVMHidden:input_type -> virsh.GetVmByNameRequest
+	29, // 46: virsh.SlaveVirshService.SetKVMHidden:input_type -> virsh.SetKVMHiddenRequest
+	7,  // 47: virsh.SlaveVirshService.GetHyperV:input_type -> virsh.GetVmByNameRequest
+	31, // 48: virsh.SlaveVirshService.SetHyperV:input_type -> virsh.SetHyperVRequest
+	7,  // 49: virsh.SlaveVirshService.GetTPM:input_type -> virsh.GetVmByNameRequest
+	33, // 50: virsh.SlaveVirshService.SetTPM:input_type -> virsh.SetTPMRequest
+	35, // 51: virsh.SlaveVirshService.AttachExternalDisk:input_type -> virsh.ExternalDiskRequest
+	35, // 52: virsh.SlaveVirshService.DetachExternalDisk:input_type -> virsh.ExternalDiskRequest
+	5,  // 53: virsh.SlaveVirshService.EditVmResources:input_type -> virsh.Vm
+	17, // 54: virsh.SlaveVirshService.ColdMigrateVm:input_type -> virsh.ColdMigrationRequest
+	5,  // 55: virsh.SlaveVirshService.FreezeDisk:input_type -> virsh.Vm
+	5,  // 56: virsh.SlaveVirshService.UnFreezeDisk:input_type -> virsh.Vm
+	19, // 57: virsh.SlaveVirshService.ChangeVmPassword:input_type -> virsh.ChangeVncPassword
+	20, // 58: virsh.SlaveVirshService.AddSSHKey:input_type -> virsh.AddSSHKeyRequest
+	40, // 59: virsh.SlaveVirshService.ApplyCPUPinning:input_type -> virsh.CPUPinningRequest
+	7,  // 60: virsh.SlaveVirshService.RemoveCPUPinning:input_type -> virsh.GetVmByNameRequest
+	7,  // 61: virsh.SlaveVirshService.GetCPUPinning:input_type -> virsh.GetVmByNameRequest
+	1,  // 62: virsh.SlaveVirshService.GetCPUTopology:input_type -> virsh.Empty
+	43, // 63: virsh.SlaveVirshService.DedicateSocket:input_type -> virsh.DedicateSocketRequest
+	1,  // 64: virsh.SlaveVirshService.GetTunedAdmProfiles:input_type -> virsh.Empty
+	50, // 65: virsh.SlaveVirshService.SetTunedAdmProfile:input_type -> virsh.SetTunedAdmProfileRequest
+	1,  // 66: virsh.SlaveVirshService.GetIrqBalanceState:input_type -> virsh.Empty
+	53, // 67: virsh.SlaveVirshService.SetIrqBalanceState:input_type -> virsh.SetIrqBalanceStateRequest
+	1,  // 68: virsh.SlaveVirshService.GetHostCoreIsolation:input_type -> virsh.Empty
+	56, // 69: virsh.SlaveVirshService.SetHostCoreIsolation:input_type -> virsh.SetHostCoreIsolationRequest
+	1,  // 70: virsh.SlaveVirshService.RemoveHostCoreIsolation:input_type -> virsh.Empty
+	1,  // 71: virsh.SlaveVirshService.GetHostHugePages:input_type -> virsh.Empty
+	59, // 72: virsh.SlaveVirshService.SetHostHugePages:input_type -> virsh.SetHostHugePagesRequest
+	1,  // 73: virsh.SlaveVirshService.RemoveHostHugePages:input_type -> virsh.Empty
+	39, // 74: virsh.SlaveVirshService.GetHostBootSnapshot:output_type -> virsh.HostBootSnapshotResponse
+	10, // 75: virsh.SlaveVirshService.GetVMInterfaceStats:output_type -> virsh.VMInterfaceStatsResponse
+	37, // 76: virsh.SlaveVirshService.GetVMSnapshot:output_type -> virsh.VMSnapshotResponse
+	2,  // 77: virsh.SlaveVirshService.GetCpuFeatures:output_type -> virsh.GetCpuFeaturesResponse
+	13, // 78: virsh.SlaveVirshService.GetCPUXML:output_type -> virsh.CPUXMLResponse
+	13, // 79: virsh.SlaveVirshService.GetVMCPUXml:output_type -> virsh.CPUXMLResponse
+	4,  // 80: virsh.SlaveVirshService.UpdateVMCPUXml:output_type -> virsh.OkResponse
+	14, // 81: virsh.SlaveVirshService.GetVMXml:output_type -> virsh.VMXMLResponse
+	4,  // 82: virsh.SlaveVirshService.UpdateVMXml:output_type -> virsh.OkResponse
+	4,  // 83: virsh.SlaveVirshService.CreateVm:output_type -> virsh.OkResponse
+	4,  // 84: virsh.SlaveVirshService.MigrateVM:output_type -> virsh.OkResponse
+	4,  // 85: virsh.SlaveVirshService.ShutdownVM:output_type -> virsh.OkResponse
+	4,  // 86: virsh.SlaveVirshService.ForceShutdownVM:output_type -> virsh.OkResponse
+	4,  // 87: virsh.SlaveVirshService.StartVM:output_type -> virsh.OkResponse
+	4,  // 88: virsh.SlaveVirshService.RemoveVM:output_type -> virsh.OkResponse
+	4,  // 89: virsh.SlaveVirshService.RestartVM:output_type -> virsh.OkResponse
+	4,  // 90: virsh.SlaveVirshService.PauseVM:output_type -> virsh.OkResponse
+	4,  // 91: virsh.SlaveVirshService.ResumeVM:output_type -> virsh.OkResponse
+	4,  // 92: virsh.SlaveVirshService.UndefineVM:output_type -> virsh.OkResponse
+	11, // 93: virsh.SlaveVirshService.GetAllVms:output_type -> virsh.GetAllVmsResponse
+	5,  // 94: virsh.SlaveVirshService.GetVmByName:output_type -> virsh.Vm
+	4,  // 95: virsh.SlaveVirshService.RemoveIsoFromVm:output_type -> virsh.OkResponse
+	1,  // 96: virsh.SlaveVirshService.ChangeNetwork:output_type -> virsh.Empty
+	4,  // 97: virsh.SlaveVirshService.AddNoVNCVideo:output_type -> virsh.OkResponse
+	4,  // 98: virsh.SlaveVirshService.RemoveNoVNCVideo:output_type -> virsh.OkResponse
+	21, // 99: virsh.SlaveVirshService.GetNoVNCVideo:output_type -> virsh.GetNoVNCVideoResponse
+	23, // 100: virsh.SlaveVirshService.GetMemoryBallooning:output_type -> virsh.GetMemoryBallooningResponse
+	4,  // 101: virsh.SlaveVirshService.SetMemoryBallooning:output_type -> virsh.OkResponse
+	25, // 102: virsh.SlaveVirshService.GetHugePages:output_type -> virsh.GetHugePagesResponse
+	4,  // 103: virsh.SlaveVirshService.SetHugePages:output_type -> virsh.OkResponse
+	26, // 104: virsh.SlaveVirshService.ListMachineTypes:output_type -> virsh.MachineTypesResponse
+	28, // 105: virsh.SlaveVirshService.SetMachineType:output_type -> virsh.MachineTypeResponse
+	30, // 106: virsh.SlaveVirshService.GetKVMHidden:output_type -> virsh.KVMHiddenResponse
+	30, // 107: virsh.SlaveVirshService.SetKVMHidden:output_type -> virsh.KVMHiddenResponse
+	32, // 108: virsh.SlaveVirshService.GetHyperV:output_type -> virsh.HyperVResponse
+	32, // 109: virsh.SlaveVirshService.SetHyperV:output_type -> virsh.HyperVResponse
+	34, // 110: virsh.SlaveVirshService.GetTPM:output_type -> virsh.TPMResponse
+	34, // 111: virsh.SlaveVirshService.SetTPM:output_type -> virsh.TPMResponse
+	36, // 112: virsh.SlaveVirshService.AttachExternalDisk:output_type -> virsh.ExternalDiskResponse
+	36, // 113: virsh.SlaveVirshService.DetachExternalDisk:output_type -> virsh.ExternalDiskResponse
+	4,  // 114: virsh.SlaveVirshService.EditVmResources:output_type -> virsh.OkResponse
+	4,  // 115: virsh.SlaveVirshService.ColdMigrateVm:output_type -> virsh.OkResponse
+	4,  // 116: virsh.SlaveVirshService.FreezeDisk:output_type -> virsh.OkResponse
+	4,  // 117: virsh.SlaveVirshService.UnFreezeDisk:output_type -> virsh.OkResponse
+	1,  // 118: virsh.SlaveVirshService.ChangeVmPassword:output_type -> virsh.Empty
+	4,  // 119: virsh.SlaveVirshService.AddSSHKey:output_type -> virsh.OkResponse
+	4,  // 120: virsh.SlaveVirshService.ApplyCPUPinning:output_type -> virsh.OkResponse
+	4,  // 121: virsh.SlaveVirshService.RemoveCPUPinning:output_type -> virsh.OkResponse
+	42, // 122: virsh.SlaveVirshService.GetCPUPinning:output_type -> virsh.CPUPinningResponse
+	47, // 123: virsh.SlaveVirshService.GetCPUTopology:output_type -> virsh.CPUTopologyResponse
+	4,  // 124: virsh.SlaveVirshService.DedicateSocket:output_type -> virsh.OkResponse
+	49, // 125: virsh.SlaveVirshService.GetTunedAdmProfiles:output_type -> virsh.TunedAdmProfilesResponse
+	51, // 126: virsh.SlaveVirshService.SetTunedAdmProfile:output_type -> virsh.SetTunedAdmProfileResponse
+	52, // 127: virsh.SlaveVirshService.GetIrqBalanceState:output_type -> virsh.IrqBalanceStateResponse
+	54, // 128: virsh.SlaveVirshService.SetIrqBalanceState:output_type -> virsh.SetIrqBalanceStateResponse
+	58, // 129: virsh.SlaveVirshService.GetHostCoreIsolation:output_type -> virsh.HostCoreIsolationStateResponse
+	58, // 130: virsh.SlaveVirshService.SetHostCoreIsolation:output_type -> virsh.HostCoreIsolationStateResponse
+	58, // 131: virsh.SlaveVirshService.RemoveHostCoreIsolation:output_type -> virsh.HostCoreIsolationStateResponse
+	60, // 132: virsh.SlaveVirshService.GetHostHugePages:output_type -> virsh.HostHugePagesStateResponse
+	60, // 133: virsh.SlaveVirshService.SetHostHugePages:output_type -> virsh.HostHugePagesStateResponse
+	60, // 134: virsh.SlaveVirshService.RemoveHostHugePages:output_type -> virsh.HostHugePagesStateResponse
+	74, // [74:135] is the sub-list for method output_type
+	13, // [13:74] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_virsh_proto_init() }
@@ -4368,7 +4587,7 @@ func file_virsh_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_virsh_proto_rawDesc), len(file_virsh_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   58,
+			NumMessages:   60,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

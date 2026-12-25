@@ -522,7 +522,7 @@ func TestMCPNginxThroughHandlers(t *testing.T) {
 	defer endpoint.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "nginx-handler-contract"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint.URL, HTTPClient: &http.Client{Transport: proxyFixtureBearer{}}}, nil)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "nginx-handler-contract"}, &mcp.ClientOptions{ElicitationHandler: approveTool}).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint.URL, HTTPClient: &http.Client{Transport: proxyFixtureBearer{}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

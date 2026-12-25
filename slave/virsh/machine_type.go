@@ -127,7 +127,7 @@ func SetMachineType(vmName, machineType string) (string, error) {
 		return "", fmt.Errorf("machine type %q is not supported by this host", requestedMachineType)
 	}
 
-	currentXML, err := GetVMXML(vmName)
+	currentXML, err := getVMDefinitionXML(vmName)
 	if err != nil {
 		return "", err
 	}

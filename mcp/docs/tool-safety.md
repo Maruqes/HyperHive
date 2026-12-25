@@ -184,6 +184,7 @@ form. VM writes/transfers retain the feature-specific recovery checks in their
 | vms | `create_vm` | high | `POST /virsh/createvm` |
 | vms | `create_vm_automatic_backup` | very high | `POST /virsh/autobak` |
 | vms | `create_vm_xml_template` | medium | `POST /virsh/xmltemplates/` |
+| vms | `dedicate_vm_socket` | high | `POST /virsh/dedicatesocket/{vm_name}` |
 | vms | `disable_vm_automatic_backup` | medium | `PATCH /virsh/autopak/disable/{id}` |
 | vms | `download_vm_backup` | low | `GET /virsh/downloadbackup/{backup_id}` |
 | vms | `edit_vm` | high | `POST /virsh/editvm/{vm_name}` |

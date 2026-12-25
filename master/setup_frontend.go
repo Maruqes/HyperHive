@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
@@ -241,7 +242,9 @@ server {
 }
 
 func downloadZip(url string) (string, error) {
-	resp, err := http.Get(url)
+	// Startup waits for this download, so a stalled server must not hang the master.
+	client := &http.Client{Timeout: 10 * time.Minute}
+	resp, err := client.Get(url)
 	if err != nil {
 		return "", err
 	}

@@ -307,6 +307,9 @@ service SlaveVirshService {
   rpc RemoveCPUPinning(GetVmByNameRequest) returns (OkResponse);
   rpc GetCPUPinning(GetVmByNameRequest) returns (CPUPinningResponse);
   rpc GetCPUTopology(Empty) returns (CPUTopologyResponse);
+  // Separate RPC so a slave without support fails with Unimplemented instead
+  // of silently applying a different pinning.
+  rpc DedicateSocket(DedicateSocketRequest) returns (OkResponse);
 
   // Host tuned-adm profiles
   rpc GetTunedAdmProfiles(Empty) returns (TunedAdmProfilesResponse);
@@ -348,6 +351,22 @@ message CPUPinningResponse {
   bool hyper_threading = 5;
   int32 socket_id = 6;
   string emulator_cpuset = 7;
+  // True when the vCPUs own every isolated core of socket_id and the emulator runs elsewhere.
+  bool socket_dedicated = 8;
+  // Host NUMA nodes the VM memory is bound to (for example "0"); empty when not bound.
+  string memory_nodeset = 9;
+}
+
+message DedicateSocketRequest {
+  string vm_name = 1;
+  int32 socket_id = 2;
+}
+
+message NUMANodeInfo {
+  int32 node_id = 1;
+  int32 total_memory_mb = 2;
+  // Free plus reclaimable memory at the time of the call.
+  int32 available_memory_mb = 3;
 }
 
 message CPUCoreInfo {
@@ -359,10 +378,20 @@ message CPUCoreInfo {
 message CPUSocketInfo {
   int32 socket_id = 1;
   repeated CPUCoreInfo cores = 2;
+  // Filled only when numa_status is "available".
+  repeated NUMANodeInfo numa_nodes = 3;
+  // Physical core indices isolated on the running kernel.
+  repeated int32 isolated_core_indices = 4;
+  // VMs, running or off, with vCPUs pinned to the isolated cores of this socket.
+  repeated string pinned_vms = 5;
+  // Why no VM can be given this socket now; empty when it can. VM-specific checks happen in DedicateSocket.
+  string dedicate_blocked_reason = 6;
 }
 
 message CPUTopologyResponse {
   repeated CPUSocketInfo sockets = 1;
+  // "available", "off" (2+ sockets but memory is not split per socket) or "not_needed" (1 socket).
+  string numa_status = 2;
 }
 
 message TunedAdmProfileInfo {
@@ -418,6 +447,8 @@ message HostCoreIsolationSocketState {
   int32 total_physical_cores = 2;
   int32 max_isolatable_cores = 3;
   repeated int32 isolated_core_indices = 4;
+  // Core indices always kept for the host (the core holding CPU 0).
+  repeated int32 reserved_core_indices = 5;
 }
 
 message HostCoreIsolationStateResponse {
@@ -431,6 +462,8 @@ message HostCoreIsolationStateResponse {
   repeated int32 configured_cpus = 8;
   repeated int32 active_cpus = 9;
   repeated HostCoreIsolationSocketState sockets = 10;
+  // Limit across all sockets; each socket's max_isolatable_cores also applies.
+  int32 max_isolatable_cores_total = 11;
 }
 
 message SetHostHugePagesRequest {

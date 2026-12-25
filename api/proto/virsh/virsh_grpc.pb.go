@@ -69,6 +69,7 @@ const (
 	SlaveVirshService_RemoveCPUPinning_FullMethodName        = "/virsh.SlaveVirshService/RemoveCPUPinning"
 	SlaveVirshService_GetCPUPinning_FullMethodName           = "/virsh.SlaveVirshService/GetCPUPinning"
 	SlaveVirshService_GetCPUTopology_FullMethodName          = "/virsh.SlaveVirshService/GetCPUTopology"
+	SlaveVirshService_DedicateSocket_FullMethodName          = "/virsh.SlaveVirshService/DedicateSocket"
 	SlaveVirshService_GetTunedAdmProfiles_FullMethodName     = "/virsh.SlaveVirshService/GetTunedAdmProfiles"
 	SlaveVirshService_SetTunedAdmProfile_FullMethodName      = "/virsh.SlaveVirshService/SetTunedAdmProfile"
 	SlaveVirshService_GetIrqBalanceState_FullMethodName      = "/virsh.SlaveVirshService/GetIrqBalanceState"
@@ -138,6 +139,9 @@ type SlaveVirshServiceClient interface {
 	RemoveCPUPinning(ctx context.Context, in *GetVmByNameRequest, opts ...grpc.CallOption) (*OkResponse, error)
 	GetCPUPinning(ctx context.Context, in *GetVmByNameRequest, opts ...grpc.CallOption) (*CPUPinningResponse, error)
 	GetCPUTopology(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*CPUTopologyResponse, error)
+	// Separate RPC so a slave without support fails with Unimplemented instead
+	// of silently applying a different pinning.
+	DedicateSocket(ctx context.Context, in *DedicateSocketRequest, opts ...grpc.CallOption) (*OkResponse, error)
 	// Host tuned-adm profiles
 	GetTunedAdmProfiles(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TunedAdmProfilesResponse, error)
 	SetTunedAdmProfile(ctx context.Context, in *SetTunedAdmProfileRequest, opts ...grpc.CallOption) (*SetTunedAdmProfileResponse, error)
@@ -661,6 +665,16 @@ func (c *slaveVirshServiceClient) GetCPUTopology(ctx context.Context, in *Empty,
 	return out, nil
 }
 
+func (c *slaveVirshServiceClient) DedicateSocket(ctx context.Context, in *DedicateSocketRequest, opts ...grpc.CallOption) (*OkResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OkResponse)
+	err := c.cc.Invoke(ctx, SlaveVirshService_DedicateSocket_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *slaveVirshServiceClient) GetTunedAdmProfiles(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*TunedAdmProfilesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TunedAdmProfilesResponse)
@@ -818,6 +832,9 @@ type SlaveVirshServiceServer interface {
 	RemoveCPUPinning(context.Context, *GetVmByNameRequest) (*OkResponse, error)
 	GetCPUPinning(context.Context, *GetVmByNameRequest) (*CPUPinningResponse, error)
 	GetCPUTopology(context.Context, *Empty) (*CPUTopologyResponse, error)
+	// Separate RPC so a slave without support fails with Unimplemented instead
+	// of silently applying a different pinning.
+	DedicateSocket(context.Context, *DedicateSocketRequest) (*OkResponse, error)
 	// Host tuned-adm profiles
 	GetTunedAdmProfiles(context.Context, *Empty) (*TunedAdmProfilesResponse, error)
 	SetTunedAdmProfile(context.Context, *SetTunedAdmProfileRequest) (*SetTunedAdmProfileResponse, error)
@@ -990,6 +1007,9 @@ func (UnimplementedSlaveVirshServiceServer) GetCPUPinning(context.Context, *GetV
 }
 func (UnimplementedSlaveVirshServiceServer) GetCPUTopology(context.Context, *Empty) (*CPUTopologyResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetCPUTopology not implemented")
+}
+func (UnimplementedSlaveVirshServiceServer) DedicateSocket(context.Context, *DedicateSocketRequest) (*OkResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DedicateSocket not implemented")
 }
 func (UnimplementedSlaveVirshServiceServer) GetTunedAdmProfiles(context.Context, *Empty) (*TunedAdmProfilesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetTunedAdmProfiles not implemented")
@@ -1942,6 +1962,24 @@ func _SlaveVirshService_GetCPUTopology_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SlaveVirshService_DedicateSocket_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DedicateSocketRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SlaveVirshServiceServer).DedicateSocket(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SlaveVirshService_DedicateSocket_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SlaveVirshServiceServer).DedicateSocket(ctx, req.(*DedicateSocketRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _SlaveVirshService_GetTunedAdmProfiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Empty)
 	if err := dec(in); err != nil {
@@ -2328,6 +2366,10 @@ var SlaveVirshService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetCPUTopology",
 			Handler:    _SlaveVirshService_GetCPUTopology_Handler,
+		},
+		{
+			MethodName: "DedicateSocket",
+			Handler:    _SlaveVirshService_DedicateSocket_Handler,
 		},
 		{
 			MethodName: "GetTunedAdmProfiles",

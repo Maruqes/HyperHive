@@ -73,7 +73,7 @@ func releaseRevertBackups(ids ...int) {
 	}
 }
 
-// refuseDuringRevert fails while a revert holds vmName.
+// refuseDuringRevert fails while a revert, or a running disk move, holds vmName.
 func refuseDuringRevert(ctx context.Context, vmName string) error {
 	op, err := db.GetActiveVMOperation(ctx, vmName)
 	if err != nil {
@@ -81,6 +81,15 @@ func refuseDuringRevert(ctx context.Context, vmName string) error {
 	}
 	if op != nil && op.Kind == revertOperationKind {
 		return fmt.Errorf("%w: revert in progress for %s", ErrRevertConflict, vmName)
+	}
+	// A guest writing to the source during a move loses those writes. Only while
+	// the worker runs: a failed move must not lock the VM out until reconciled.
+	if op != nil && op.Kind == "move" {
+		lock, err := diskWorker(op.ID)
+		if err != nil {
+			return fmt.Errorf("%w: disk move in progress for %s", ErrRevertConflict, vmName)
+		}
+		lock.Unlock()
 	}
 	return nil
 }

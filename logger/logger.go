@@ -121,7 +121,7 @@ func Debug(msg string, fields ...interface{}) {
 func Infof(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	if callback != nil {
-		callback(0, msg, args...)
+		callback(0, msg)
 	}
 	// Usa Sugar para format string
 	log.Sugar().Infof(format, args...)
@@ -130,7 +130,7 @@ func Infof(format string, args ...interface{}) {
 func Errorf(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	if callback != nil {
-		callback(1, msg, args...)
+		callback(1, msg)
 	}
 	log.Sugar().Errorf(format, args...)
 }
@@ -138,7 +138,7 @@ func Errorf(format string, args ...interface{}) {
 func Warnf(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	if callback != nil {
-		callback(2, msg, args...)
+		callback(2, msg)
 	}
 	log.Sugar().Warnf(format, args...)
 }
@@ -146,7 +146,7 @@ func Warnf(format string, args ...interface{}) {
 func Debugf(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	if callback != nil {
-		callback(3, msg, args...)
+		callback(3, msg)
 	}
 	log.Sugar().Debugf(format, args...)
 }

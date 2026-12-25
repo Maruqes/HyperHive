@@ -68,7 +68,7 @@ func Setup() error {
 	DirtyRatioPercent, _ = strconv.Atoi(os.Getenv("DIRTY_RATIO_PERCENT"))
 	DirtyBackgroundRatioPercent, _ = strconv.Atoi(os.Getenv("DIRTY_BACKGROUND_RATIO_PERCENT"))
 
-	if PingInterval == 0 {
+	if PingInterval <= 0 { // a negative value panics time.NewTicker
 		PingInterval = 15 // default 15 seconds
 	}
 

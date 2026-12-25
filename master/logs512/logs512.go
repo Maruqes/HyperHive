@@ -51,7 +51,10 @@ func (s *LogsServer) RecordLog(stream logsGrpc.LogsServe_RecordLogServer) error 
 }
 
 func LoggerCallBack(urgency int, msg string, fields ...interface{}) {
-	finalMsg := fmt.Sprintf(msg, fields...)
+	finalMsg := msg
+	if len(fields) > 0 { // a plain message may contain a literal '%'
+		finalMsg = fmt.Sprintf(msg, fields...)
+	}
 	extra.SendWebsocketMessage(proto.WebSocketsMessageType_Logs, finalMsg, fmt.Sprintf("%d", urgency))
 	msg = finalMsg
 	fields = nil

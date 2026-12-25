@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/Maruqes/512SvMan/logger"
@@ -181,6 +182,9 @@ func isMounted(disk string) bool {
 	return false
 }
 
+// unescapeMountField decodes the octal escapes /proc/mounts uses in paths.
+var unescapeMountField = strings.NewReplacer("\\040", " ", "\\011", "\t", "\\012", "\n", "\\134", "\\").Replace
+
 // saber se a PASTA esta montada (diferente da funcao de cima hehe)
 func isMountPoint(path string) bool {
 	data, err := os.ReadFile("/proc/mounts")
@@ -193,7 +197,7 @@ func isMountPoint(path string) bool {
 		if len(fields) < 2 {
 			continue
 		}
-		if fields[1] == path {
+		if unescapeMountField(fields[1]) == filepath.Clean(path) {
 			return true
 		}
 	}
@@ -670,6 +674,14 @@ func AddDiskToRaid(diskPath string, target string) error {
 		return fmt.Errorf("%s", "disk path is already mounted somewhere -> "+diskPath)
 	}
 
+	// Validate the target before wiping anything on the new disk.
+	if !isMountPoint(target) {
+		return fmt.Errorf("target mount point does not exist: %s", target)
+	}
+	if _, err := GetDisksFromRaid(target); err != nil {
+		return fmt.Errorf("target is not a usable btrfs filesystem: %w", err)
+	}
+
 	err := wipeDiskSignatures(diskPath)
 	if err != nil {
 		return err
@@ -969,13 +981,16 @@ func BalanceRaid(req BalanceRaidReq) error {
 			return err
 		}
 		if profile != "" {
-			// Use same profile for data and metadata.
-			// If in the future you track them separately (e.g. DataRaidType/MetaRaidType),
-			// you can map them independently here.
-			args = append(args,
-				fmt.Sprintf("-dconvert=%s", profile),
-				fmt.Sprintf("-mconvert=%s", profile),
-			)
+			args = append(args, "-dconvert="+profile)
+		}
+		// Metadata keeps its own profile: applying the data one would turn
+		// e.g. data=single/meta=dup into single metadata.
+		info, err := GetFileSystemInfo(mountPoint)
+		if err != nil {
+			return err
+		}
+		if meta := extractMetadataProfile(info); meta != "" {
+			args = append(args, "-mconvert="+meta)
 		}
 	}
 
@@ -1115,9 +1130,8 @@ func Scrub(target string, background bool) error {
 	}
 
 	args := []string{"btrfs", "scrub", "start"}
-	if background {
-		args = append(args, "-b")
-	} else {
+	// Without -B, scrub already runs in the background.
+	if !background {
 		args = append(args, "-B")
 	}
 	args = append(args, target)

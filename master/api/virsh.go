@@ -6,6 +6,7 @@ import (
 	"512SvMan/extra"
 	"512SvMan/protocol"
 	"512SvMan/services"
+	"512SvMan/virsh"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,7 @@ import (
 	grpcVirsh "github.com/Maruqes/512SvMan/api/proto/virsh"
 	"github.com/Maruqes/512SvMan/logger"
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -1498,8 +1500,9 @@ func importVM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A client that disconnects after the upload must not interrupt VM creation.
 	err = virshService.ColdMigrateVm(
-		ctx,
+		context.WithoutCancel(ctx),
 		vmReq.Slave_name,
 		&grpcVirsh.ColdMigrationRequest{
 			VmName:      vmReq.VmName,
@@ -1514,12 +1517,30 @@ func importVM(w http.ResponseWriter, r *http.Request) {
 		vmReq.TemplateID,
 	)
 	if err != nil {
+		// A later step can fail after the VM is defined: never delete the disk of an existing VM.
+		cleanup = vmConfirmedAbsent(slaveMachine.Connection, vmReq.VmName)
 		http.Error(w, "error creating VM after import: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	cleanup = false
 	w.WriteHeader(http.StatusCreated)
+}
+
+// vmConfirmedAbsent is true only when the host answered and has no VM called name.
+func vmConfirmedAbsent(conn *grpc.ClientConn, name string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, err := virsh.GetAllVms(ctx, conn, &grpcVirsh.Empty{})
+	if err != nil || len(res.Warnings) > 0 {
+		return false
+	}
+	for _, vm := range res.Vms {
+		if vm.Name == name {
+			return false
+		}
+	}
+	return true
 }
 
 func backupVM(w http.ResponseWriter, r *http.Request) {
@@ -2203,6 +2224,36 @@ func setCPUPinning(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte("CPU pinning applied successfully"))
 }
 
+func dedicateSocket(w http.ResponseWriter, r *http.Request) {
+	vmName := chi.URLParam(r, "vm_name")
+	if vmName == "" {
+		http.Error(w, "vm_name is required", http.StatusBadRequest)
+		return
+	}
+
+	// Pointer: 0 is a valid socket, so a missing socket_id must be told apart.
+	var req struct {
+		SocketID *int32 `json:"socket_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.SocketID == nil || *req.SocketID < 0 {
+		http.Error(w, "socket_id is required and must be >= 0", http.StatusBadRequest)
+		return
+	}
+
+	virshServices := services.VirshService{}
+	if err := virshServices.DedicateSocket(vmName, *req.SocketID); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte("Socket dedicated successfully"))
+}
+
 func removeCPUPinning(w http.ResponseWriter, r *http.Request) {
 	vmName := chi.URLParam(r, "vm_name")
 	if vmName == "" {
@@ -2661,6 +2712,7 @@ func setupVirshAPI(r chi.Router) chi.Router {
 		r.Post("/cpupinning/{vm_name}", setCPUPinning)
 		r.Delete("/cpupinning/{vm_name}", removeCPUPinning)
 		r.Get("/cpupinning/{vm_name}", getCPUPinning)
+		r.Post("/dedicatesocket/{vm_name}", dedicateSocket)
 		r.Get("/cputopology/{machine_name}", getCPUTopology)
 		r.Get("/tunedadm/{machine_name}", getTunedAdmProfiles)
 		r.Post("/tunedadm/{machine_name}", setTunedAdmProfile)

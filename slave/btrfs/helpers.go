@@ -355,7 +355,7 @@ func GetAllFileSystems() (*FindMntOutput, error) {
 			continue
 		}
 		src := parts[0]
-		target := parts[1]
+		target := unescapeMountField(parts[1])
 		fstype := parts[2]
 		options := parts[3]
 
@@ -681,6 +681,21 @@ func extractRaidProfile(info *FilesystemDF) string {
 	return ""
 }
 
+// extractMetadataProfile returns the profile holding most metadata.
+func extractMetadataProfile(info *FilesystemDF) string {
+	var (
+		best    string
+		largest int64
+	)
+	for _, bg := range info.FilesystemDF {
+		profile := strings.TrimSpace(strings.ToLower(bg.BgProfile))
+		if profile != "" && strings.EqualFold(bg.BgType, "metadata") && bg.Total >= largest {
+			largest, best = bg.Total, profile
+		}
+	}
+	return best
+}
+
 func detectRaidProfile(target string, devs []BtrfsDevice) string {
 	var paths []string
 	if t := strings.TrimSpace(target); t != "" {
@@ -867,6 +882,11 @@ func getUUIDSub(path string) (string, error) {
 }
 
 func GetMountPointFromUUID(fsid string) (string, error) {
+	// An empty fsid would list every filesystem and act on the first one.
+	if strings.TrimSpace(fsid) == "" {
+		return "", fmt.Errorf("filesystem uuid is required")
+	}
+
 	// Step 1: run `btrfs filesystem show`
 	cmd := exec.Command("btrfs", "filesystem", "show", fsid)
 	out, err := cmd.Output()
@@ -905,11 +925,18 @@ func GetMountPointFromUUID(fsid string) (string, error) {
 			continue // se um falhar tenta o próximo
 		}
 
-		mountPoint := strings.TrimSpace(string(mpOut))
+		mountPoint := firstMountTarget(string(mpOut))
 		if mountPoint != "" {
 			return mountPoint, nil
 		}
 	}
 
 	return "", fmt.Errorf("filesystem %s is not mounted", fsid)
+}
+
+// firstMountTarget picks the original mount from findmnt output; bind mounts of
+// the same filesystem (local NFS shares) are listed after it.
+func firstMountTarget(output string) string {
+	first, _, _ := strings.Cut(strings.TrimSpace(output), "\n")
+	return strings.TrimSpace(first)
 }

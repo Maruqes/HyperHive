@@ -449,6 +449,10 @@ func applyDriver(ctx context.Context, dev PCIAddress, wanted []string) error {
 
 	var lastErr error
 	for _, driver := range wanted {
+		// A failed attempt leaves the function unbound: never reuse the old driver.
+		if current, err = readCurrentPCIDriver(dev); err != nil {
+			return err
+		}
 		if current != driver {
 			// Dry run: a missing driver must fail before the device is touched.
 			if err := runGPUCommand(ctx, "modprobe", "-n", driver); err != nil {

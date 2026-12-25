@@ -4,6 +4,7 @@ import (
 	"512SvMan/db"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -184,6 +185,23 @@ func writeConsumer(base, token string, c upstreamConsumer, create bool) (int, er
 	}
 	return c.Stream.ID, rawEditStream(base, token, *c.Stream)
 }
+
+// rejectedError marks a 4xx answer: NPM refused the write, so nothing changed
+// and the journal entry needs no reconciliation.
+type rejectedError struct{ error }
+
+func npmStatusError(status int, err error) error {
+	if status >= 400 && status < 500 && status != 408 {
+		return rejectedError{err}
+	}
+	return err
+}
+
+func isNPMRejection(err error) bool {
+	var rejected rejectedError
+	return errors.As(err, &rejected)
+}
+
 func deleteConsumer(base, token, kind string, id int) error {
 	if kind == "proxy" {
 		return rawDeleteProxy(base, token, id)
@@ -316,6 +334,10 @@ func mutateUpstreamConsumer(base, token string, desired upstreamConsumer, create
 		id, err = writeConsumer(base, token, desired, create)
 	}
 	if err != nil {
+		if !remove && isNPMRejection(err) {
+			_ = db.SetNPMUpstreamOperationState(ctx, op, "rolled_back")
+			return 0, err
+		}
 		upstreamCoordinator.recovery = op
 		_ = db.SetNPMUpstreamOperationState(ctx, op, "recovery_required")
 		return 0, &UpstreamError{Status: 503, Code: "consumer_outcome_requires_reconciliation", RecoveryID: op}
@@ -553,6 +575,10 @@ func setConsumerEnabled(base, token, kind string, id int, enable bool) error {
 		return err
 	}
 	if err = apply(enable); err != nil {
+		if isNPMRejection(err) {
+			_ = db.SetNPMUpstreamOperationState(ctx, op, "rolled_back")
+			return err
+		}
 		upstreamCoordinator.recovery = op
 		_ = db.SetNPMUpstreamOperationState(ctx, op, "recovery_required")
 		return &UpstreamError{Status: 503, Code: "consumer_outcome_requires_reconciliation", RecoveryID: op}

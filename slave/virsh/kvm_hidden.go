@@ -27,7 +27,7 @@ func SetKVMHidden(vmName string, hidden bool) (bool, error) {
 		return false, fmt.Errorf("vm name is empty")
 	}
 
-	currentXML, err := GetVMXML(vmName)
+	currentXML, err := getVMDefinitionXML(vmName)
 	if err != nil {
 		return false, err
 	}

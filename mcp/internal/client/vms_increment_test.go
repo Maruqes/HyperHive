@@ -114,3 +114,15 @@ func TestVMCreateValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestVMSocketValidation(t *testing.T) {
+	for in, valid := range map[VMSocketInput]bool{
+		{VMName: "guest"}: true,
+		{VMName: "guest", VMSocketSettings: VMSocketSettings{SocketID: -1}}: false,
+		{}: false,
+	} {
+		if err := ValidateVMWrite(in); (err == nil) != valid {
+			t.Errorf("%+v: error = %v, want valid = %v", in, err, valid)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -66,5 +67,36 @@ func TestSPAPageRejectsInvalidPort(t *testing.T) {
 
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+}
+
+func TestGuestSpriteRejectsOtherVM(t *testing.T) {
+	guestTokens.set("sprite-token", "own-vm", time.Minute)
+	r := chi.NewRouter()
+	setupGuestPublicAPI(r)
+	for _, path := range []string{"/guest_api/novnc/sprite/other-vm", "/guest_api/novnc/sprite/other-vm?vm=own-vm"} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.AddCookie(&http.Cookie{Name: "guest_token", Value: "sprite-token"})
+		response := httptest.NewRecorder()
+		r.ServeHTTP(response, request)
+		if response.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: status = %d", path, response.Code)
+		}
+	}
+}
+
+func TestGuestRateLimiterCountsInFlightAttempts(t *testing.T) {
+	rl := newGuestRateLimiter()
+	for i := 0; i < guestRateLimitAttempts; i++ {
+		if ok, _ := rl.allow("ip"); !ok {
+			t.Fatalf("attempt %d rejected", i)
+		}
+	}
+	if ok, _ := rl.allow("ip"); ok {
+		t.Fatal("attempt beyond the limit allowed before any failure was recorded")
+	}
+	rl.release("ip")
+	if ok, _ := rl.allow("ip"); !ok {
+		t.Fatal("released attempt not reusable")
 	}
 }

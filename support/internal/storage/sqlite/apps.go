@@ -117,11 +117,15 @@ func (store *Store) Layout(id string) (domain.Layout, error) {
 func (store *Store) AuthenticateApp(id, secret string) error {
 	var expected []byte
 	err := store.db.QueryRow("SELECT secret FROM apps WHERE id=?", id).Scan(&expected)
+	// A failed lookup is not a credential failure: senders must see it as retryable.
+	if err != nil && err != sql.ErrNoRows {
+		return err
+	}
 	actual := sha256.Sum256([]byte(secret))
 	if err == sql.ErrNoRows || secret == "" || !security.Equal(expected, actual[:]) {
 		return domain.Unauthorized("invalid App credentials")
 	}
-	return err
+	return nil
 }
 func affected(result sql.Result, err error) error {
 	if err != nil {

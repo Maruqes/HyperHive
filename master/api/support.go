@@ -168,6 +168,12 @@ func supportSafeRequestLog(next http.Handler) http.Handler {
 			request := r.Clone(r.Context())
 			request.RequestURI = request.URL.EscapedPath()
 			r = request
+		} else if query := r.URL.Query(); query.Has("token") {
+			// Downloads and websockets carry the session token in the URL.
+			query.Set("token", "REDACTED")
+			request := r.Clone(r.Context())
+			request.RequestURI = request.URL.EscapedPath() + "?" + query.Encode()
+			r = request
 		}
 		next.ServeHTTP(w, r)
 	})

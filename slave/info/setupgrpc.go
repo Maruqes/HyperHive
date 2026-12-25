@@ -2,12 +2,18 @@ package info
 
 import (
 	"context"
+	"strings"
 
 	infoGrpc "github.com/Maruqes/512SvMan/api/proto/info"
 )
 
 type INFOService struct {
 	infoGrpc.UnimplementedInfoServer
+}
+
+// validUTF8 keeps one process with arbitrary bytes from failing the whole protobuf reply.
+func validUTF8(s string) string {
+	return strings.ToValidUTF8(s, "?")
 }
 
 func processStructToProto(proc *ProcessStruct) *infoGrpc.ProcessStruct {
@@ -17,9 +23,9 @@ func processStructToProto(proc *ProcessStruct) *infoGrpc.ProcessStruct {
 
 	return &infoGrpc.ProcessStruct{
 		Pid:            proc.PID,
-		Name:           proc.Name,
+		Name:           validUTF8(proc.Name),
 		Status:         proc.Status,
-		Username:       proc.Username,
+		Username:       validUTF8(proc.Username),
 		CpuPercent:     proc.CPUPercent,
 		MemoryPercent:  proc.MemoryPercent,
 		MemoryRss:      proc.MemoryRSS,
@@ -36,8 +42,8 @@ func processStructToProto(proc *ProcessStruct) *infoGrpc.ProcessStruct {
 		NetPacketsSent: proc.NetPacketsSent,
 		NetPacketsRecv: proc.NetPacketsRecv,
 		NetConnections: proc.NetConnections,
-		CmdLine:        proc.CmdLine,
-		Cwd:            proc.Cwd,
+		CmdLine:        validUTF8(proc.CmdLine),
+		Cwd:            validUTF8(proc.Cwd),
 		Nice:           proc.Nice,
 		NumCtxSwitches: proc.NumCtxSwitches,
 	}

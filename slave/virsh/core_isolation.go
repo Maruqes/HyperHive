@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type HostCoreIsolationSocketState struct {
 	TotalPhysicalCores  int
 	MaxIsolatableCores  int
 	IsolatedCoreIndices []int
+	ReservedCoreIndices []int // always kept for the host
 }
 
 type HostCoreIsolationState struct {
@@ -45,6 +47,8 @@ type HostCoreIsolationState struct {
 	ActiveCPUs     []int
 
 	Sockets []HostCoreIsolationSocketState
+
+	MaxIsolatableCoresTotal int
 }
 
 type hostIsolationKernelArgs struct {
@@ -99,6 +103,8 @@ func GetHostCoreIsolation() (*HostCoreIsolationState, error) {
 		ConfiguredCPUs: append([]int(nil), configured.ConfiguredCPUs...),
 		ActiveCPUs:     append([]int(nil), active.ConfiguredCPUs...),
 		Sockets:        socketStates,
+
+		MaxIsolatableCoresTotal: maxIsolatableHostCores(sockets),
 	}
 	return state, nil
 }
@@ -174,6 +180,22 @@ func clearHostCoreIsolationKernelArgs() error {
 	)
 }
 
+// maxIsolatableHostCores caps isolation at 75% of the machine's physical cores.
+// The cap is machine-wide so a multi-socket host can give up a whole socket.
+func maxIsolatableHostCores(sockets []CPUSocket) int {
+	total := 0
+	for _, s := range sockets {
+		total += len(GetPhysicalCores(s))
+	}
+	return total * 3 / 4
+}
+
+// isReservedHostCore reports whether the core holds CPU 0, which always stays
+// with the host.
+func isReservedHostCore(core PhysicalCore) bool {
+	return slices.Contains(core.Siblings, 0)
+}
+
 func buildValidatedHostIsolationCPUSet(req HostCoreIsolationRequest, sockets []CPUSocket) ([]int, error) {
 	if len(req.Sockets) == 0 {
 		return nil, fmt.Errorf("at least one socket selection is required")
@@ -186,6 +208,7 @@ func buildValidatedHostIsolationCPUSet(req HostCoreIsolationRequest, sockets []C
 
 	seenSockets := make(map[int]bool, len(req.Sockets))
 	var selectedLogicalCPUs []int
+	selectedPhysCores := 0
 
 	for _, sel := range req.Sockets {
 		if seenSockets[sel.SocketID] {
@@ -204,17 +227,11 @@ func buildValidatedHostIsolationCPUSet(req HostCoreIsolationRequest, sockets []C
 			return nil, fmt.Errorf("socket %d has no physical cores", sel.SocketID)
 		}
 
-		maxIsolatable := totalPhysCores / 2
 		coreIndices := normalizeCoreIndices(sel.CoreIndices)
 		if len(coreIndices) == 0 {
 			return nil, fmt.Errorf("socket %d must include at least one physical core index", sel.SocketID)
 		}
-		if len(coreIndices) > maxIsolatable {
-			return nil, fmt.Errorf(
-				"socket %d exceeds isolation limit: requested %d physical cores, max allowed is %d (50%% of %d)",
-				sel.SocketID, len(coreIndices), maxIsolatable, totalPhysCores,
-			)
-		}
+		selectedPhysCores += len(coreIndices)
 
 		for _, idx := range coreIndices {
 			if idx < 0 || idx >= totalPhysCores {
@@ -223,11 +240,24 @@ func buildValidatedHostIsolationCPUSet(req HostCoreIsolationRequest, sockets []C
 					sel.SocketID, idx, totalPhysCores-1,
 				)
 			}
+			if isReservedHostCore(physCores[idx]) {
+				return nil, fmt.Errorf(
+					"socket %d core index %d holds CPU 0 and must stay with the host; remove it from the selection",
+					sel.SocketID, idx,
+				)
+			}
 			// Isolate the whole physical core: all siblings (HT threads) are included.
 			for _, cpuID := range physCores[idx].Siblings {
 				selectedLogicalCPUs = append(selectedLogicalCPUs, cpuID)
 			}
 		}
+	}
+
+	if maxIsolatable := maxIsolatableHostCores(sockets); selectedPhysCores > maxIsolatable {
+		return nil, fmt.Errorf(
+			"isolation limit exceeded: requested %d physical cores, max allowed is %d (75%% of the machine)",
+			selectedPhysCores, maxIsolatable,
+		)
 	}
 
 	return uniqueSortedInts(selectedLogicalCPUs), nil
@@ -239,18 +269,21 @@ func buildHostCoreIsolationSocketStates(sockets []CPUSocket, isolatedCPUs []int)
 		isolatedSet[cpu] = true
 	}
 
+	maxIsolatable := maxIsolatableHostCores(sockets)
 	states := make([]HostCoreIsolationSocketState, 0, len(sockets))
 	for _, sock := range sockets {
 		physCores := GetPhysicalCores(sock)
 		state := HostCoreIsolationSocketState{
 			SocketID:           sock.SocketID,
 			TotalPhysicalCores: len(physCores),
-			MaxIsolatableCores: len(physCores) / 2,
 		}
 
 		for _, core := range physCores {
 			if len(core.Siblings) == 0 {
 				continue
+			}
+			if isReservedHostCore(core) {
+				state.ReservedCoreIndices = append(state.ReservedCoreIndices, core.CoreIndex)
 			}
 			allSiblingsIsolated := true
 			for _, sib := range core.Siblings {
@@ -263,6 +296,7 @@ func buildHostCoreIsolationSocketStates(sockets []CPUSocket, isolatedCPUs []int)
 				state.IsolatedCoreIndices = append(state.IsolatedCoreIndices, core.CoreIndex)
 			}
 		}
+		state.MaxIsolatableCores = min(len(physCores)-len(state.ReservedCoreIndices), maxIsolatable)
 		states = append(states, state)
 	}
 
@@ -355,6 +389,19 @@ func getActiveKernelArgs() (map[string]string, error) {
 		return nil, fmt.Errorf("read /proc/cmdline: %w", err)
 	}
 	return parseKernelArgs(strings.TrimSpace(string(data))), nil
+}
+
+// getActiveIsolatedCPUs returns the CPUs isolated on the running kernel.
+func getActiveIsolatedCPUs() ([]int, error) {
+	args, err := getActiveKernelArgs()
+	if err != nil {
+		return nil, err
+	}
+	active, err := parseHostIsolationKernelArgs(args)
+	if err != nil {
+		return nil, err
+	}
+	return active.ConfiguredCPUs, nil
 }
 
 func extractGrubbyArgsLine(out string) (string, error) {

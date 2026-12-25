@@ -35,7 +35,7 @@ func SetTPM(vmName string, enabled bool) (bool, string, error) {
 	if vmName == "" {
 		return false, "", fmt.Errorf("vm name is empty")
 	}
-	currentXML, err := GetVMXML(vmName)
+	currentXML, err := getVMDefinitionXML(vmName)
 	if err != nil {
 		return false, "", err
 	}

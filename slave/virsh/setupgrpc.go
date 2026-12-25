@@ -273,6 +273,13 @@ func (s *SlaveVirshService) ApplyCPUPinning(ctx context.Context, req *grpcVirsh.
 	return &grpcVirsh.OkResponse{Ok: true}, nil
 }
 
+func (s *SlaveVirshService) DedicateSocket(ctx context.Context, req *grpcVirsh.DedicateSocketRequest) (*grpcVirsh.OkResponse, error) {
+	if err := DedicateSocket(req.VmName, int(req.SocketId)); err != nil {
+		return nil, err
+	}
+	return &grpcVirsh.OkResponse{Ok: true}, nil
+}
+
 func (s *SlaveVirshService) RemoveCPUPinning(ctx context.Context, req *grpcVirsh.GetVmByNameRequest) (*grpcVirsh.OkResponse, error) {
 	if err := RemoveCPUPinning(req.Name); err != nil {
 		return nil, err
@@ -319,6 +326,9 @@ func (s *SlaveVirshService) GetCPUPinning(ctx context.Context, req *grpcVirsh.Ge
 		RangeEnd:       int32(result.RangeEnd),
 		SocketId:       int32(result.SocketID),
 		EmulatorCpuset: result.EmulatorCPUSet,
+
+		SocketDedicated: result.SocketDedicated,
+		MemoryNodeset:   result.MemoryNodeset,
 	}, nil
 }
 
@@ -327,6 +337,8 @@ func (s *SlaveVirshService) GetCPUTopology(ctx context.Context, req *grpcVirsh.E
 	if err != nil {
 		return nil, err
 	}
+
+	usage := readSocketUsage(sockets)
 
 	var socketInfos []*grpcVirsh.CPUSocketInfo
 	for _, sock := range sockets {
@@ -344,14 +356,28 @@ func (s *SlaveVirshService) GetCPUTopology(ctx context.Context, req *grpcVirsh.E
 				Siblings:   siblings,
 			})
 		}
-		socketInfos = append(socketInfos, &grpcVirsh.CPUSocketInfo{
-			SocketId: int32(sock.SocketID),
-			Cores:    coreInfos,
-		})
+		info := &grpcVirsh.CPUSocketInfo{
+			SocketId:              int32(sock.SocketID),
+			Cores:                 coreInfos,
+			PinnedVms:             usage.pinnedVMs(sockets, sock),
+			DedicateBlockedReason: usage.blockedReason(sockets, sock),
+		}
+		for _, core := range isolatedCores(sock, usage.ActiveCPUs) {
+			info.IsolatedCoreIndices = append(info.IsolatedCoreIndices, int32(core.CoreIndex))
+		}
+		for _, node := range usage.NodesBySocket[sock.SocketID] {
+			info.NumaNodes = append(info.NumaNodes, &grpcVirsh.NUMANodeInfo{
+				NodeId:            int32(node.ID),
+				TotalMemoryMb:     clampToInt32(node.TotalKB / 1024),
+				AvailableMemoryMb: clampToInt32(node.AvailableKB / 1024),
+			})
+		}
+		socketInfos = append(socketInfos, info)
 	}
 
 	return &grpcVirsh.CPUTopologyResponse{
-		Sockets: socketInfos,
+		Sockets:    socketInfos,
+		NumaStatus: usage.NUMAStatus,
 	}, nil
 }
 
@@ -467,6 +493,8 @@ func grpcHostCoreIsolationState(state *HostCoreIsolationState) *grpcVirsh.HostCo
 		NohzFull:       state.NohzFull,
 		RcuNocbs:       state.RcuNocbs,
 		ActiveIsolcpus: state.ActiveIsolcpus,
+
+		MaxIsolatableCoresTotal: int32(state.MaxIsolatableCoresTotal),
 	}
 
 	for _, cpu := range state.ConfiguredCPUs {
@@ -483,6 +511,9 @@ func grpcHostCoreIsolationState(state *HostCoreIsolationState) *grpcVirsh.HostCo
 		}
 		for _, idx := range sock.IsolatedCoreIndices {
 			socketState.IsolatedCoreIndices = append(socketState.IsolatedCoreIndices, int32(idx))
+		}
+		for _, idx := range sock.ReservedCoreIndices {
+			socketState.ReservedCoreIndices = append(socketState.ReservedCoreIndices, int32(idx))
 		}
 		resp.Sockets = append(resp.Sockets, socketState)
 	}

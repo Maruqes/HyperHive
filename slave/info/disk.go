@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -377,6 +378,8 @@ func (d *DiskInfoStruct) GetDiskSummary() (*DiskSummary, error) {
 	}, nil
 }
 
+var numberedDiskPattern = regexp.MustCompile(`^(nvme\d+n\d+|mmcblk\d+)(p\d+)?$`)
+
 // baseDevicePath attempts to map a partition path to its parent block device
 // Examples:
 //   - /dev/sda1  -> /dev/sda
@@ -391,44 +394,20 @@ func baseDevicePath(dev string) string {
 	if !strings.HasPrefix(dev, "/dev/") {
 		return dev
 	}
-	base := dev
 	name := strings.TrimPrefix(dev, "/dev/")
 
-	// nvme style: ...n<id>p<part> (strip trailing p<digits>)
-	if strings.Contains(name, "nvme") {
-		// remove trailing p<digits>
-		if idx := strings.LastIndex(name, "p"); idx != -1 {
-			// ensure digits follow
-			suf := name[idx+1:]
-			if suf != "" {
-				allDigits := true
-				for _, r := range suf {
-					if r < '0' || r > '9' {
-						allDigits = false
-						break
-					}
-				}
-				if allDigits {
-					base = "/dev/" + name[:idx]
-					return base
-				}
-			}
-		}
+	// nvme0n1 and mmcblk0 end in a digit themselves: only a p<digits> suffix is a partition.
+	if m := numberedDiskPattern.FindStringSubmatch(name); m != nil {
+		return "/dev/" + m[1]
 	}
 
-	// mmcblk / loop / nvme handled; for other devices strip trailing digits
-	// find last non-digit
+	// other devices: strip the trailing partition digits
 	last := len(name) - 1
 	for last >= 0 && name[last] >= '0' && name[last] <= '9' {
-		last--
-	}
-	// if preceding char is 'p' (e.g., mmcblk0p1) remove it too
-	if last >= 0 && name[last] == 'p' {
 		last--
 	}
 	if last < 0 {
 		return dev
 	}
-	base = "/dev/" + name[:last+1]
-	return base
+	return "/dev/" + name[:last+1]
 }

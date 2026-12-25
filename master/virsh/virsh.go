@@ -3,6 +3,8 @@ package virsh
 import (
 	"512SvMan/protocol"
 	"context"
+	"encoding/xml"
+	"fmt"
 	"time"
 
 	grpcVirsh "github.com/Maruqes/512SvMan/api/proto/virsh"
@@ -112,6 +114,27 @@ func UpdateVMXml(conn *grpc.ClientConn, vmName, vmXml string) error {
 		return err
 	}
 	return nil
+}
+
+// VMXMLHasDiskPath reports whether a disk in the domain XML uses the file at path.
+func VMXMLHasDiskPath(domainXML, path string) (bool, error) {
+	var domain struct {
+		XMLName xml.Name `xml:"domain"`
+		Disks   []struct {
+			Source struct {
+				File string `xml:"file,attr"`
+			} `xml:"source"`
+		} `xml:"devices>disk"`
+	}
+	if err := xml.Unmarshal([]byte(domainXML), &domain); err != nil {
+		return false, fmt.Errorf("parse domain xml: %w", err)
+	}
+	for _, disk := range domain.Disks {
+		if disk.Source.File == path {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func GetAllVms(ctx context.Context, conn *grpc.ClientConn, empty *grpcVirsh.Empty) (*grpcVirsh.GetAllVmsResponse, error) {
@@ -447,6 +470,13 @@ func ApplyCPUPinningGRPC(conn *grpc.ClientConn, req *grpcVirsh.CPUPinningRequest
 		return err
 	}
 	return nil
+}
+
+func DedicateSocketGRPC(conn *grpc.ClientConn, vmName string, socketID int32) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	_, err := grpcVirsh.NewSlaveVirshServiceClient(conn).DedicateSocket(ctx, &grpcVirsh.DedicateSocketRequest{VmName: vmName, SocketId: socketID})
+	return err
 }
 
 func RemoveCPUPinningGRPC(conn *grpc.ClientConn, vmName string) error {

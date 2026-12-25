@@ -105,6 +105,8 @@ func newGuestRateLimiter() *guestRateLimiter {
 	}
 }
 
+// allow reserves one attempt, so parallel requests cannot all pass the check
+// before any failure is recorded. Call release unless the password was wrong.
 func (rl *guestRateLimiter) allow(key string) (allowed bool, retryAfter time.Duration) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
@@ -112,28 +114,23 @@ func (rl *guestRateLimiter) allow(key string) (allowed bool, retryAfter time.Dur
 	now := time.Now()
 	att, ok := rl.attempts[key]
 	if !ok || now.After(att.reset) {
-		return true, 0
+		att = &guestAttempt{reset: now.Add(guestRateLimitWindow)}
+		rl.attempts[key] = att
 	}
 	if att.count >= guestRateLimitAttempts {
 		return false, time.Until(att.reset)
 	}
+	att.count++
 	return true, 0
 }
 
-func (rl *guestRateLimiter) recordFailure(key string) {
+func (rl *guestRateLimiter) release(key string) {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
-	now := time.Now()
-	att, ok := rl.attempts[key]
-	if !ok || now.After(att.reset) {
-		rl.attempts[key] = &guestAttempt{
-			count: 1,
-			reset: now.Add(guestRateLimitWindow),
-		}
-		return
+	if att, ok := rl.attempts[key]; ok && att.count > 0 {
+		att.count--
 	}
-	att.count++
 }
 
 func (rl *guestRateLimiter) cleanup() {
@@ -307,6 +304,12 @@ func guestPost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return
 	}
+	failed := false
+	defer func() {
+		if !failed {
+			guestRateLimiterInstance.release(clientIP)
+		}
+	}()
 
 	var req struct {
 		VMName   string `json:"vm_name"`
@@ -321,13 +324,13 @@ func guestPost(w http.ResponseWriter, r *http.Request) {
 	virshService := services.VirshService{}
 	vm, err := virshService.GetVmByName(req.VMName)
 	if err != nil || vm == nil {
-		guestRateLimiterInstance.recordFailure(clientIP)
+		failed = true
 		http.Error(w, guestAuthErrorMessage, http.StatusUnauthorized)
 		return
 	}
 
 	if req.Password == "" || req.Password != vm.VNCPassword {
-		guestRateLimiterInstance.recordFailure(clientIP)
+		failed = true
 		http.Error(w, guestAuthErrorMessage, http.StatusUnauthorized)
 		return
 	}
@@ -426,6 +429,16 @@ func guestAuthMiddlewareNOVNC(next http.Handler) http.Handler {
 		applyCORSHeaders(w, r)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	})
+}
+
+// serveGuestSprite binds the sprite tunnel to the token's VM. The auth
+// middleware runs before {vm_name} is routed, so it cannot check it.
+func serveGuestSprite(w http.ResponseWriter, r *http.Request) {
+	if vm := guestVMFromContext(r); vm == "" || vm != chi.URLParam(r, "vm_name") {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	serveSprite(w, r)
 }
 
 func serveGuestNoVNC(w http.ResponseWriter, r *http.Request) {
@@ -531,6 +544,12 @@ func allowSPAHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return
 	}
+	failed := false
+	defer func() {
+		if !failed {
+			guestRateLimiterInstance.release(callerIP)
+		}
+	}()
 
 	var req struct {
 		Port     int    `json:"port"`
@@ -565,7 +584,7 @@ func allowSPAHandler(w http.ResponseWriter, r *http.Request) {
 
 	svc := services.SPAService{}
 	if err := svc.Allow(r.Context(), req.Port, req.Password, ip, req.Seconds); err != nil {
-		guestRateLimiterInstance.recordFailure(callerIP)
+		failed = true
 		writeSPAError(w, err)
 		return
 	}
@@ -844,7 +863,7 @@ func setupGuestPublicAPI(r chi.Router) {
 			r.Use(guestAuthMiddlewareNOVNC)
 
 			r.Get("/ws", serveNoVNCWebSocket)
-			r.Get("/sprite/{vm_name}", serveSprite)
+			r.Get("/sprite/{vm_name}", serveGuestSprite)
 			r.Get("/*", serveGuestNoVNC)
 		})
 

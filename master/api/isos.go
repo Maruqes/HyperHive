@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/Maruqes/512SvMan/logger"
@@ -30,6 +31,10 @@ func downloadIso(w http.ResponseWriter, r *http.Request) {
 	//chck if iso_name and url finish with .iso
 	if len(req.ISOName) < 4 || req.ISOName[len(req.ISOName)-4:] != ".iso" {
 		http.Error(w, "iso_name must end with .iso", http.StatusBadRequest)
+		return
+	}
+	if filepath.Base(req.ISOName) != req.ISOName {
+		http.Error(w, "iso_name must be a file name, not a path", http.StatusBadRequest)
 		return
 	}
 	if len(req.URL) < 4 || req.URL[len(req.URL)-4:] != ".iso" {

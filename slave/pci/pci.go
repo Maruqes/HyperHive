@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Maruqes/512SvMan/logger"
 	libvirt "libvirt.org/go/libvirt"
 )
 
@@ -140,7 +141,10 @@ func ListHostPCIDevices() ([]HostPCIDevice, error) {
 
 		device, err := parseHostPCIDevice(xmlDesc)
 		if err != nil {
-			return nil, err
+			// Intel VMD and similar use domains above 0xffff, which cannot be passed
+			// through; one such device must not hide every other one.
+			logger.Warnf("skip host pci device: %v", err)
+			continue
 		}
 		if vmNames, ok := attachments[device.Address]; ok {
 			device.AttachedToVMs = append(device.AttachedToVMs, vmNames...)

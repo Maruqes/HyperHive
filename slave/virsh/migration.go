@@ -90,7 +90,9 @@ func MigrateVM(opts MigrateOptions, ctx context.Context) error {
 	progressCtx, cancelProgress := context.WithCancel(ctx)
 	defer cancelProgress()
 	doneCmd := make(chan struct{})
+	progressDone := make(chan struct{})
 	go func(ident string) {
+		defer close(progressDone)
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
 		for {
@@ -144,10 +146,14 @@ func MigrateVM(opts MigrateOptions, ctx context.Context) error {
 		if abortErr := dom.AbortJob(); abortErr != nil {
 			logger.Error("AbortJob failed: %v", abortErr)
 		}
-		errRun = ctx.Err()
+		// Wait for the migration call: it may still finish, and it uses dom.
+		if errRun = <-migrateErrCh; errRun != nil {
+			errRun = fmt.Errorf("%w: %w", ctx.Err(), errRun)
+		}
 	case errRun = <-migrateErrCh:
 	}
 	close(doneCmd)
+	<-progressDone
 	if errRun != nil {
 		errMsg := errRun.Error()
 		extra.Notify(extra.Notification{Event: "operation.migration", Severity: extra.SeverityError, Title: "VM migration failed", Body: fmt.Sprintf("Migration of %s to %s failed: %s", name, destURI, errMsg)})

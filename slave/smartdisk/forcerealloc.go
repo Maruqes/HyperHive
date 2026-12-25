@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Maruqes/512SvMan/logger"
+	"os"
 	"os/exec"
 	"regexp"
 	"slave/extra"
@@ -114,7 +115,8 @@ func (lb *lineBuffer) Write(p []byte) (int, error) {
 
 	for i, b := range p {
 		switch b {
-		case '\r', '\n':
+		// badblocks redraws its progress with backspaces, not newlines.
+		case '\r', '\n', '\b':
 			if lb.buf.Len() == 0 {
 				continue
 			}
@@ -262,6 +264,9 @@ func (m *ForceReallocManager) start(device string, mode ForceReallocMode) (*forc
 	}
 
 	cmd := exec.CommandContext(ctx, "badblocks", args...)
+	// SIGINT, not the default SIGKILL: badblocks -n must write back the original
+	// blocks it is testing before it exits, or their data is lost.
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.Stdout = lineBuf
 	cmd.Stderr = lineBuf
 	job.cmd = cmd

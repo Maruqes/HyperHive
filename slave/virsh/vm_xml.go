@@ -10,7 +10,31 @@ import (
 	libvirt "libvirt.org/go/libvirt"
 )
 
+// xmlDescriber is the part of libvirt.Domain needed to read a definition.
+type xmlDescriber interface {
+	GetXMLDesc(libvirt.DomainXMLFlags) (string, error)
+}
+
+// getDomainDefinitionXML reads XML that is meant to be redefined. Without
+// DOMAIN_XML_SECURE libvirt omits the VNC password, so redefining would drop it.
+func getDomainDefinitionXML(dom xmlDescriber) (string, error) {
+	xmlDesc, err := dom.GetXMLDesc(libvirt.DOMAIN_XML_SECURE | libvirt.DOMAIN_XML_INACTIVE)
+	if err != nil {
+		return "", fmt.Errorf("get xml: %w", err)
+	}
+	return xmlDesc, nil
+}
+
+// GetVMXML returns the definition without secrets, for API callers.
 func GetVMXML(name string) (string, error) {
+	return readVMXML(name, getDomainXMLInactiveOrCurrent)
+}
+
+func getVMDefinitionXML(name string) (string, error) {
+	return readVMXML(name, func(dom *libvirt.Domain) (string, error) { return getDomainDefinitionXML(dom) })
+}
+
+func readVMXML(name string, read func(*libvirt.Domain) (string, error)) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return "", fmt.Errorf("vm name is empty")
@@ -28,11 +52,7 @@ func GetVMXML(name string) (string, error) {
 	}
 	defer dom.Free()
 
-	xmlDesc, err := getDomainXMLInactiveOrCurrent(dom)
-	if err != nil {
-		return "", err
-	}
-	return xmlDesc, nil
+	return read(dom)
 }
 
 type domainNameOnly struct {
@@ -124,7 +144,11 @@ func ensureDomainXMLUUID(vmXML, uuid string) (string, error) {
 
 	depth := 0
 	inRootName := false
-	rootUUIDSeen := false
+	// An existing <uuid> is rewritten in place, so none must be injected before it.
+	rootUUIDSeen, err := hasRootDomainElement(vmXML, "uuid")
+	if err != nil {
+		return "", err
+	}
 	uuidSkipDepth := 0
 	injectedUUIDAfterName := false
 

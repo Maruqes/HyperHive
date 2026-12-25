@@ -230,6 +230,13 @@ func (api configuredAPI) SetVMCPUPinning(ctx context.Context, in client.VMPinnin
 	}
 	return c.SetVMCPUPinning(ctx, in)
 }
+func (api configuredAPI) DedicateVMSocket(ctx context.Context, in client.VMSocketInput) (json.RawMessage, error) {
+	c, err := client.New(client.Config{BaseURL: api.cfg.BaseURL, Token: api.cfg.MCPToken})
+	if err != nil {
+		return nil, err
+	}
+	return c.DedicateVMSocket(ctx, in)
+}
 func (api configuredAPI) UpdateVMXML(ctx context.Context, in client.VMUpdateXMLInput) (json.RawMessage, error) {
 	c, err := client.New(client.Config{BaseURL: api.cfg.BaseURL, Token: api.cfg.MCPToken})
 	if err != nil {

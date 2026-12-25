@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -199,6 +200,7 @@ func TestContainerCollectorScopesIdentityStatsAndLogCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var oneShot atomic.Bool
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			t.Error("collector mutated engine")
@@ -213,6 +215,10 @@ func TestContainerCollectorScopesIdentityStatsAndLogCursor(t *testing.T) {
 			}
 			json.NewEncoder(w).Encode([]any{map[string]any{"Id": owned, "State": "running", "Labels": map[string]string{"celld.node": session, "celld.cell": "Counter:one", "celld.class": "Box"}}, map[string]any{"Id": foreign, "State": "running", "Labels": map[string]string{"celld.node": "other-fleet"}}})
 		case strings.HasSuffix(r.URL.Path, "/stats"):
+			if oneShot.Load() {
+				io.WriteString(w, `{"memory_stats":{"usage":123},"cpu_stats":{"cpu_usage":{"total_usage":300},"system_cpu_usage":1000,"online_cpus":2}}`)
+				return
+			}
 			io.WriteString(w, `{"memory_stats":{"usage":123},"cpu_stats":{"cpu_usage":{"total_usage":300},"system_cpu_usage":1000,"online_cpus":2},"precpu_stats":{"cpu_usage":{"total_usage":100},"system_cpu_usage":500}}`)
 		case strings.HasSuffix(r.URL.Path, "/logs"):
 			line := "2026-10-18T12:00:00.123456789Z owned container line\n"
@@ -236,6 +242,13 @@ func TestContainerCollectorScopesIdentityStatsAndLogCursor(t *testing.T) {
 	m.collectContainers(context.Background(), &pb.ObservationSnapshot{}, session)
 	if len(sn.Workloads) != 1 || sn.Workloads[0].Id != owned || sn.Workloads[0].MemoryBytes == nil || *sn.Workloads[0].MemoryBytes != 123 || sn.Workloads[0].CpuPercent == nil || *sn.Workloads[0].CpuPercent != 80 {
 		t.Fatalf("incorrect container stats %+v", sn)
+	}
+	m.observations.containerCPU[owned] = [2]uint64{100, 500}
+	oneShot.Store(true)
+	later := &pb.ObservationSnapshot{}
+	m.collectContainers(context.Background(), later, session)
+	if len(later.Workloads) != 1 || later.Workloads[0].CpuPercent == nil || *later.Workloads[0].CpuPercent != 80 {
+		t.Fatalf("one-shot CPU not diffed against previous sample %+v", later)
 	}
 	b := m.observations.batch(&pb.ObservationsRequest{})
 	if len(b.Records) != 1 || b.Records[0].Workload != "Counter:one" || b.Records[0].Body != "owned container line" {

@@ -90,7 +90,7 @@ func TestUnifiedSafetyDiscoveryInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listed.Tools) != 139 {
+	if len(listed.Tools) != 140 {
 		t.Fatalf("unexpected tool inventory: %d", len(listed.Tools))
 	}
 	// Every live tool must have exactly one literal name and level in a compact

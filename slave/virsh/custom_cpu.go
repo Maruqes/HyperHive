@@ -217,7 +217,7 @@ func CreateVMCustomCPU(opts CreateVMCustomCPUOptions) (xmlPath string, err error
 	  <source file='%s'/>
 	  <target dev='sda' bus='sata'/>
 	  <readonly/>
-	</disk>`, isoTrim)
+	</disk>`, xmlAttrEscape(isoTrim))
 	}
 
 	virtioCDROMXML := ""
@@ -228,7 +228,7 @@ func CreateVMCustomCPU(opts CreateVMCustomCPUOptions) (xmlPath string, err error
 	  <source file='%s'/>
 	  <target dev='sdb' bus='sata'/>
 	  <readonly/>
-	</disk>`, virtioISOTrim)
+	</disk>`, xmlAttrEscape(virtioISOTrim))
 	}
 
 	listenAddr := strings.TrimSpace(opts.GraphicsListen)
@@ -239,7 +239,7 @@ func CreateVMCustomCPU(opts CreateVMCustomCPUOptions) (xmlPath string, err error
 	var vncAttrs strings.Builder
 	fmt.Fprintf(&vncAttrs, " listen='%s'", listenAddr)
 	if opts.VNCPassword != "" {
-		fmt.Fprintf(&vncAttrs, " passwd='%s'", opts.VNCPassword)
+		fmt.Fprintf(&vncAttrs, " passwd='%s'", xmlAttrEscape(opts.VNCPassword))
 	}
 	vncGraphicsXML := fmt.Sprintf("<graphics type='vnc' autoport='yes' port='-1'%s/>", vncAttrs.String())
 
@@ -278,7 +278,7 @@ func CreateVMCustomCPU(opts CreateVMCustomCPUOptions) (xmlPath string, err error
 		networkXML = fmt.Sprintf(`<interface type='network'>
 	  <source network='%s'/>
 	  <model type='virtio'/>
-	</interface>`, opts.Network)
+	</interface>`, xmlAttrEscape(opts.Network))
 	}
 
 	driverType := "qcow2"
@@ -334,7 +334,7 @@ func CreateVMCustomCPU(opts CreateVMCustomCPUOptions) (xmlPath string, err error
 		opts.Name, opts.MemoryMB, opts.VCPUs,
 		machineAttr,
 		bootDev,
-		cpuXML, driverType, disk, cdromXML, virtioCDROMXML, networkXML, virtioSerialControllerXML, guestAgentChannelXML, spiceChannelXML, inputDevicesXML, vncGraphicsXML, spiceGraphicsXML, memballoonXML, videoXML,
+		cpuXML, driverType, xmlAttrEscape(disk), cdromXML, virtioCDROMXML, networkXML, virtioSerialControllerXML, guestAgentChannelXML, spiceChannelXML, inputDevicesXML, vncGraphicsXML, spiceGraphicsXML, memballoonXML, videoXML,
 	)
 
 	xmlPath, err = WriteDomainXMLToDisk(opts.Name, domainXML, disk)
@@ -376,7 +376,7 @@ type MigrateOptions struct {
 
 func GetCpuFeatures() ([]string, error) {
 	//call "sudo virsh -c qemu:///system capabilities | xmlstarlet sel -t -m '/capabilities/host/cpu/feature' -v '@name' -n | sort -u"
-	cmd := exec.Command("bash", "-c", "sudo virsh -c qemu:///system capabilities | xmlstarlet sel -t -m '/capabilities/host/cpu/feature' -v '@name' -n | sort -u")
+	cmd := exec.Command("bash", "-c", "set -o pipefail; sudo virsh -c qemu:///system capabilities | xmlstarlet sel -t -m '/capabilities/host/cpu/feature' -v '@name' -n | sort -u")
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
@@ -478,20 +478,18 @@ func UpdateVMCPUXml(vmName, cpuXml string) error {
 		return fmt.Errorf("domain %s must be shut off to update CPU XML", vmName)
 	}
 
-	//get current xml
-	xmlDesc, err := dom.GetXMLDesc(0)
+	xmlDesc, err := getDomainDefinitionXML(dom)
 	if err != nil {
-		return fmt.Errorf("get xml desc: %w", err)
-	}
-
-	//old cpu block
-	oldCpu, err := GetVmCPUXML(vmName)
-	if err != nil {
-		return fmt.Errorf("get old cpu xml: %w", err)
+		return err
 	}
 
 	//replace old cpu block with new cpu block
-	newXmlDesc := strings.Replace(xmlDesc, oldCpu, cpuXml, 1)
+	var newXmlDesc string
+	if oldCpu := extractCPUXML(xmlDesc); oldCpu != "" {
+		newXmlDesc = strings.Replace(xmlDesc, oldCpu, cpuXml, 1)
+	} else {
+		newXmlDesc = insertCPUTuneBlock(xmlDesc, cpuXml)
+	}
 
 	// validate full domain XML (including the new CPU) before replacing definition
 	newDom, err := conn.DomainDefineXMLFlags(newXmlDesc, libvirt.DOMAIN_DEFINE_VALIDATE)

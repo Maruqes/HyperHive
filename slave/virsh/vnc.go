@@ -271,11 +271,19 @@ func rewriteNoVNCManagedDevicesInDomainXML(xmlDesc string, enable bool) (string,
 			return "", removalSummary, addSummary, fmt.Errorf("parse devices children: %w", err)
 		}
 
+		var vncPasswordAttrs []xml.Attr
 		filtered := make([]rawDomainDeviceElement, 0, len(deviceElems))
 		for _, devElem := range deviceElems {
 			kind, managed := classifyNoVNCManagedDevice(devElem)
 			if managed {
 				addToNoVNCRemovalSummary(&removalSummary, kind)
+				if kind == "vnc_graphics" {
+					for _, attr := range devElem.Attrs {
+						if attr.Name.Local == "passwd" || attr.Name.Local == "passwdValidTo" {
+							vncPasswordAttrs = append(vncPasswordAttrs, attr)
+						}
+					}
+				}
 				continue
 			}
 			filtered = append(filtered, devElem)
@@ -285,6 +293,11 @@ func rewriteNoVNCManagedDevicesInDomainXML(xmlDesc string, enable bool) (string,
 			defaultElems, summary, err := defaultNoVNCManagedDeviceElements()
 			if err != nil {
 				return "", removalSummary, addSummary, err
+			}
+			for i := range defaultElems {
+				if kind, _ := classifyNoVNCManagedDevice(defaultElems[i]); kind == "vnc_graphics" {
+					defaultElems[i].Attrs = append(defaultElems[i].Attrs, vncPasswordAttrs...)
+				}
 			}
 			filtered = append(filtered, defaultElems...)
 			addSummary = summary
@@ -418,7 +431,7 @@ func AddNoVNCVideo(vmName string) error {
 	}
 	defer dom.Free()
 
-	originalXML, err := getDomainXMLInactiveOrCurrent(dom)
+	originalXML, err := getDomainDefinitionXML(dom)
 	if err != nil {
 		return err
 	}
@@ -479,7 +492,7 @@ func RemoveNoVNCVideo(vmName string) error {
 	}
 	defer dom.Free()
 
-	originalXML, err := getDomainXMLInactiveOrCurrent(dom)
+	originalXML, err := getDomainDefinitionXML(dom)
 	if err != nil {
 		return err
 	}

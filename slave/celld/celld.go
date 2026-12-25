@@ -174,6 +174,10 @@ func (m *Manager) Configure(ctx context.Context, c *pb.Config, start bool) error
 	if previous.Bucket != "" && (previous.Bucket != c.Bucket || previous.Endpoint != c.Endpoint || previous.AccessKey != c.AccessKey || previous.SecretKey != c.SecretKey) {
 		return fmt.Errorf("refusing to replace existing fleet storage or credentials")
 	}
+	// Install before stopping: a failed download must not leave the node down.
+	if err := m.install(ctx, c.Version); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	same := proto.Equal(m.config, c)
 	m.mu.Unlock()
@@ -188,9 +192,6 @@ func (m *Manager) Configure(ctx context.Context, c *pb.Config, start bool) error
 			}
 			listener.Close()
 		}
-	}
-	if err := m.install(ctx, c.Version); err != nil {
-		return err
 	}
 	data, err := json.Marshal(c)
 	if err != nil {

@@ -73,11 +73,6 @@ func InstallK3sServer(ctx context.Context, opts ServerInstallOptions) (string, e
 		}
 	}
 
-	version := opts.Version
-	if version == "" {
-		version = "stable"
-	}
-
 	serverArgs := []string{
 		"server",
 		"--node-ip", opts.NodeIP,
@@ -101,6 +96,9 @@ func InstallK3sServer(ctx context.Context, opts ServerInstallOptions) (string, e
 	cmd.Env = append(os.Environ(),
 		fmt.Sprintf("INSTALL_K3S_EXEC=%s", strings.Join(serverArgs, " ")),
 	)
+	if opts.Version != "" {
+		cmd.Env = append(cmd.Env, "INSTALL_K3S_VERSION="+opts.Version)
+	}
 
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = &stderrBuf

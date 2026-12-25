@@ -43,20 +43,68 @@ func copyFile(ctx context.Context, origin, dest, vmName string) error {
 	return copyFileWithProgress(ctx, origin, dest, vmName, backupCopyProgress)
 }
 
-func copyFileWithProgress(ctx context.Context, origin, dest, vmName string, report copyProgress) (err error) {
+func acquireCopySlot(ctx context.Context) (release func(), err error) {
+	select {
+	case copyFileSlots <- struct{}{}:
+		return func() { <-copyFileSlots }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("copy canceled before start: %w", ctx.Err())
+	}
+}
+
+// Callers report copy failures in their own operation notification.
+func copyFileWithProgress(ctx context.Context, origin, dest, vmName string, report copyProgress) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	release, err := acquireCopySlot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return writeFileWithProgress(ctx, origin, dest, vmName, report)
+}
 
-	// Callers report copy failures in their own operation notification.
+// copyVMDisk copies a VM disk, freezing a running guest only once the copy slot
+// is held, so a queued copy does not leave the guest frozen.
+func copyVMDisk(ctx context.Context, vm *grpcVirsh.Vm, dest, vmName string) error {
+	release, err := acquireCopySlot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 
-	select {
-	case copyFileSlots <- struct{}{}:
-		defer func() { <-copyFileSlots }()
-	case <-ctx.Done():
-		return fmt.Errorf("copy canceled before start: %w", ctx.Err())
+	// The guest may have been started or stopped while the copy was queued.
+	current, err := revertLookupVM(vm.Name)
+	if err != nil {
+		return fmt.Errorf("check state of vm %s: %w", vm.Name, err)
+	}
+	if current == nil {
+		return fmt.Errorf("vm %s no longer exists", vm.Name)
 	}
 
+	if current.State != grpcVirsh.VmState_SHUTOFF {
+		conn := protocol.GetConnectionByMachineName(current.MachineName)
+		if conn == nil || conn.Connection == nil {
+			return fmt.Errorf("connection for vm %s is nil (slave %s likely down)", vm.Name, current.MachineName)
+		}
+		logger.Info("Frezzing")
+		if err := virsh.FreezeDisk(conn.Connection, current); err != nil {
+			return fmt.Errorf("freeze vm %s: %w", vm.Name, err)
+		}
+		defer func() {
+			logger.Info("UnFrezzing")
+			if thawErr := virsh.UnFreezeDisk(conn.Connection, current); thawErr != nil {
+				logger.Error("Cannot unfreeze machine " + vm.Name)
+			}
+		}()
+	}
+
+	logger.Info("Copying")
+	return writeFileWithProgress(ctx, vm.DiskPath, dest, vmName, backupCopyProgress)
+}
+
+func writeFileWithProgress(ctx context.Context, origin, dest, vmName string, report copyProgress) error {
 	//actually write the file using buffered I/O with progress tracking
 	input, err := os.Open(origin)
 	if err != nil {
@@ -180,6 +228,9 @@ func validateBackupDirectory(dir string) error {
 // returns file path or error
 // checks if nfsShareId exists also and creates finalFile path
 func (v *VirshService) ImportVmHelper(ctx context.Context, nfsId int, filename string) (string, error) {
+	if err := validateVMName(filename); err != nil {
+		return "", err
+	}
 	//get nfs share
 	nfsShare, err := db.GetNFSShareByID(ctx, nfsId)
 	if err != nil {
@@ -208,7 +259,8 @@ func (v *VirshService) ImportVmHelper(ctx context.Context, nfsId int, filename s
 		return "", err
 	}
 
-	err = os.MkdirAll(folder, 0777)
+	// Mkdir, not MkdirAll: the folder must be new, callers remove it on failure.
+	err = os.Mkdir(folder, 0777)
 	if err != nil {
 		sendImportantNotification("ImportVmHelper: failed to create folder", fmt.Errorf("%s: %v", folder, err))
 		return "", fmt.Errorf("failed to create folder %s: %v", folder, err)
@@ -225,26 +277,7 @@ func (v *VirshService) ImportVmHelper(ctx context.Context, nfsId int, filename s
 // Virtual machine needs to have "qemu-guest-agent" for live
 // Virtual machine needs to have "qemu-guest-agent" for live
 func (v *VirshService) BackupVM(ctx context.Context, vmName string, nfsID int, automatic bool) error {
-	if err := refuseDuringRevert(ctx, vmName); err != nil {
-		return err
-	}
-
-	//check if vmName exists and is turned off, check if nfsID exists
-	vm, err := v.GetVmByName(vmName)
-	if err != nil {
-		sendImportantNotification("BackupVM: GetVmByName failed", err)
-		return fmt.Errorf("problem getting vm: %v", err)
-	}
-	if vm == nil {
-		err := fmt.Errorf("vm %s not found", vmName)
-		sendImportantNotification("BackupVM: VM not found", err)
-		return err
-	}
-	if err := refuseVTPM(vm); err != nil {
-		return err
-	}
-
-	backup, err := prepareBackup(ctx, vmName, nfsID, automatic)
+	vm, backup, err := v.checkBackup(ctx, vmName, nfsID, automatic)
 	if err != nil {
 		return err
 	}
@@ -252,16 +285,48 @@ func (v *VirshService) BackupVM(ctx context.Context, vmName string, nfsID int, a
 	go func() {
 		taskCtx, cancel := context.WithTimeout(context.Background(), longTaskTimeout)
 		defer cancel()
-
-		err := copyBackup(taskCtx, vm, backup)
-		if err != nil {
-			logger.Error(err.Error())
-			extra.SendWebsocketMessage(proto.WebSocketsMessageType_Error, "Could not backups "+err.Error(), vmName)
-			sendImportantNotification("BackupVM: copyFile failed", err)
-		}
+		runBackup(taskCtx, vm, backup)
 	}()
 
 	return nil
+}
+
+func runBackup(ctx context.Context, vm *grpcVirsh.Vm, backup *db.VirshBackup) error {
+	err := copyBackup(ctx, vm, backup)
+	if err != nil {
+		logger.Error(err.Error())
+		extra.SendWebsocketMessage(proto.WebSocketsMessageType_Error, "Could not backups "+err.Error(), vm.Name)
+		sendImportantNotification("BackupVM: copyFile failed", err)
+	}
+	return err
+}
+
+func (v *VirshService) checkBackup(ctx context.Context, vmName string, nfsID int, automatic bool) (*grpcVirsh.Vm, *db.VirshBackup, error) {
+	if err := refuseDuringRevert(ctx, vmName); err != nil {
+		return nil, nil, err
+	}
+
+	//check if vmName exists and is turned off, check if nfsID exists
+	vm, err := v.GetVmByName(vmName)
+	if err != nil {
+		sendImportantNotification("BackupVM: GetVmByName failed", err)
+		return nil, nil, fmt.Errorf("problem getting vm: %v", err)
+	}
+	if vm == nil {
+		err := fmt.Errorf("vm %s not found", vmName)
+		sendImportantNotification("BackupVM: VM not found", err)
+		return nil, nil, err
+	}
+	if err := refuseVTPM(vm); err != nil {
+		return nil, nil, err
+	}
+
+	backup, err := prepareBackup(ctx, vmName, nfsID, automatic)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return vm, backup, nil
 }
 
 // backupVMDisk takes a backup synchronously. The revert safety backup uses it
@@ -351,42 +416,13 @@ func prepareBackup(ctx context.Context, vmName string, nfsID int, automatic bool
 // copyBackup copies the disk (freezing a running guest) and registers the row.
 func copyBackup(taskCtx context.Context, vm *grpcVirsh.Vm, backup *db.VirshBackup) (err error) {
 	vmName := vm.Name
-	if vm.State != grpcVirsh.VmState_SHUTOFF {
-
-		conn := protocol.GetConnectionByMachineName(vm.MachineName)
-		if conn == nil || conn.Connection == nil {
-			err := fmt.Errorf("connection for vm %s is nil (slave %s likely down)", vmName, vm.MachineName)
-			sendImportantNotification("BackupVM: connection missing", err)
-			return err
+	if err := copyVMDisk(taskCtx, vm, backup.Path, vmName); err != nil {
+		sendImportantNotification("BackupVM: copyFile failed", err)
+		// No row points at this folder yet; do not leave a partial copy on the share.
+		if removeErr := removeBackupDirectory(filepath.Dir(backup.Path)); removeErr != nil {
+			logger.Errorf("remove partial backup: %v", removeErr)
 		}
-
-		logger.Info("Frezzing")
-		err := virsh.FreezeDisk(conn.Connection, vm)
-		if err != nil {
-			sendImportantNotification("BackupVM: FreezeDisk failed", err)
-			return err
-		}
-
-		defer func() {
-			logger.Info("UnFrezzing")
-			if thawErr := virsh.UnFreezeDisk(conn.Connection, vm); thawErr != nil {
-				logger.Error("Cannot unfreeze machine " + vm.Name)
-			}
-		}()
-
-		logger.Info("Copying")
-		err = copyFile(taskCtx, vm.DiskPath, backup.Path, vmName)
-		if err != nil {
-			sendImportantNotification("BackupVM: copyFile failed", err)
-			return err
-		}
-
-	} else {
-		err = copyFile(taskCtx, vm.DiskPath, backup.Path, vmName)
-		if err != nil {
-			sendImportantNotification("BackupVM: copyFile failed", err)
-			return err
-		}
+		return err
 	}
 
 	err = db.InsertVirshBackup(taskCtx, backup)
@@ -474,6 +510,10 @@ func (v *VirshService) UseBackup(ctx context.Context, bakID int, slaveName strin
 		return logErr(err)
 	}
 
+	if err := validateVMName(coldReq.VmName); err != nil {
+		return logErr(err)
+	}
+
 	exists, err := virsh.DoesVMExist(coldReq.VmName)
 	if err != nil {
 		sendImportantNotification("UseBackup: DoesVMExist failed", err)
@@ -514,7 +554,7 @@ func (v *VirshService) UseBackup(ctx context.Context, bakID int, slaveName strin
 	}
 
 	// Create folder
-	err = os.MkdirAll(newFolder, 0777)
+	err = os.Mkdir(newFolder, 0777)
 	if err != nil {
 		sendImportantNotification("UseBackup: failed to create new folder", err)
 		return logErr(fmt.Errorf("failed to create folder %s: %v", newFolder, err))
@@ -748,17 +788,30 @@ func (v *VirshService) DisableAutoBak(ctx context.Context, id int) error {
 	return nil
 }
 
+// Swapped by tests.
+var runAutomaticBackup = func(ctx context.Context, v *VirshService, vmName string, nfsID int) error {
+	vm, backup, err := v.checkBackup(ctx, vmName, nfsID, true)
+	if err != nil {
+		return err
+	}
+	taskCtx, cancel := context.WithTimeout(ctx, longTaskTimeout)
+	defer cancel()
+	return runBackup(taskCtx, vm, backup)
+}
+
 // fazer backups
 // se sucesso eliminar com GetAutomaticBackups
 // ja elimina backups antigos e mantem MaxBackupsRetain
 func (v *VirshService) createAutoBak(ctx context.Context, bak db.AutomaticBackup) error {
-	if err := v.BackupVM(ctx, bak.VmName, bak.NfsMountId, true); err != nil {
+	// The start time, so a long copy does not push the next run out of its window.
+	startedAt := time.Now().UTC().Format(time.RFC3339)
+	// Synchronous: a failed copy must not count as done or trigger retention.
+	if err := runAutomaticBackup(ctx, v, bak.VmName, bak.NfsMountId); err != nil {
 		sendImportantNotification("createAutoBak: BackupVM failed", err)
 		return err
 	}
 
-	completedAt := time.Now().UTC().Format(time.RFC3339)
-	if err := db.UpdateAutomaticBackupTimes(ctx, bak.Id, &completedAt); err != nil {
+	if err := db.UpdateAutomaticBackupTimes(ctx, bak.Id, &startedAt); err != nil {
 		sendImportantNotification("createAutoBak: UpdateAutomaticBackupTimes failed", err)
 		return fmt.Errorf("failed to update backup timestamp: %v", err)
 	}
@@ -836,6 +889,10 @@ func (v *VirshService) LoopAutomaticBaks(ctx context.Context) {
 			logger.Infof("Processing %d automatic backup(s)", len(baks))
 
 			for _, bak := range baks {
+				// Backups run one after another: the clock read above may be hours old by now.
+				nowTime := time.Now()
+				currentClock := db.Clock{Hours: nowTime.Hour(), Minutes: nowTime.Minute()}
+
 				vm, err := v.GetVmByName(bak.VmName)
 				if err != nil {
 					logger.Errorf("Failed to resolve VM %s for automatic backup: %v", bak.VmName, err)

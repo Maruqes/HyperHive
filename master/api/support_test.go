@@ -155,3 +155,12 @@ func TestSupportTicketLogRedaction(t *testing.T) {
 	}))
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/support/ws?ticket=private", nil))
 }
+
+func TestRequestLogRedactsSessionToken(t *testing.T) {
+	handler := supportSafeRequestLog(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.RequestURI, "private") || r.URL.Query().Get("token") != "private" {
+			t.Error("token must remain available only to the handler")
+		}
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/virsh/downloadbackup/3?token=private", nil))
+}

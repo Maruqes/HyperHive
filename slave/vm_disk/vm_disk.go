@@ -99,6 +99,7 @@ func CreateVMDisk(basePath, name string, sizeGB int64, format string) (*VMDisk, 
 
 	disk, err := diskInfoFromPath(diskPath, folderPath)
 	if err != nil {
+		cleanupVMDiskCreate(folderPath, diskPath)
 		return nil, err
 	}
 
@@ -112,11 +113,12 @@ func DeleteVMDisk(basePath, name string) (*VMDisk, error) {
 		return nil, err
 	}
 
-	if err := os.Remove(disk.DiskPath); err != nil {
-		return nil, fmt.Errorf("remove vm disk %s: %w", disk.DiskPath, err)
-	}
+	// Receipt first: an unrecognized one must refuse before the disk is gone.
 	if err := removeManagedReceipt(disk.FolderPath, name); err != nil {
 		return nil, err
+	}
+	if err := os.Remove(disk.DiskPath); err != nil {
+		return nil, fmt.Errorf("remove vm disk %s: %w", disk.DiskPath, err)
 	}
 	if err := os.Remove(disk.FolderPath); err != nil {
 		return nil, fmt.Errorf("remove vm disk folder %s: %w", disk.FolderPath, err)

@@ -88,7 +88,7 @@ func TestMCPProxyMutationsThroughHandlers(t *testing.T) {
 	defer endpoint.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	session, err := mcp.NewClient(&mcp.Implementation{Name: "actual-handler-contract"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint.URL, HTTPClient: &http.Client{Transport: proxyFixtureBearer{}}}, nil)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "actual-handler-contract"}, &mcp.ClientOptions{ElicitationHandler: approveTool}).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint.URL, HTTPClient: &http.Client{Transport: proxyFixtureBearer{}}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,4 +180,9 @@ func TestMCPProxyMutationsThroughHandlers(t *testing.T) {
 	if len(writes) != before+2 || writes[before]["domain_names"].([]any)[0] != "private.test" {
 		t.Fatal("partial failure ordering/retry contract changed")
 	}
+}
+
+// approveTool answers the MCP server's approval request for mutating tools.
+func approveTool(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+	return &mcp.ElicitResult{Action: "accept", Content: map[string]any{"decision": "approve"}}, nil
 }

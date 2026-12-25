@@ -6,14 +6,18 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 
 	"512SvMan/db"
 	"512SvMan/env512"
 	"512SvMan/wireguard"
 
+	"github.com/Maruqes/512SvMan/logger"
 	"github.com/go-chi/chi/v5"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
+
+var wgPeerMu sync.Mutex
 
 type createPeerRequest struct {
 	Name             string `json:"name"`
@@ -87,6 +91,10 @@ func newPeer(w http.ResponseWriter, r *http.Request) {
 		endpoint = fmt.Sprintf("%s:%d", env512.MASTER_INTERNET_IP, wireguard.ListenPort())
 	}
 
+	// Held until the peer is persisted, or two requests get the same address.
+	wgPeerMu.Lock()
+	defer wgPeerMu.Unlock()
+
 	clientIP, err := wireguard.NextAvailableClientIP(r.Context())
 	if err != nil {
 		http.Error(w, fmt.Sprintf("select client ip: %v", err), http.StatusInternalServerError)
@@ -107,6 +115,10 @@ func newPeer(w http.ResponseWriter, r *http.Request) {
 
 	_, err = db.InsertWireguardPeer(r.Context(), req.Name, clientCIDR, clientPubKey)
 	if err != nil {
+		// An unpersisted peer could never be listed or deleted.
+		if removeErr := wireguard.RemovePeerByIP(clientCIDR); removeErr != nil {
+			logger.Errorf("wireguard: remove unpersisted peer %s: %v", clientCIDR, removeErr)
+		}
 		http.Error(w, fmt.Sprintf("persist peer: %v", err), http.StatusInternalServerError)
 		return
 	}

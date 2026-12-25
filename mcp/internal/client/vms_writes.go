@@ -21,6 +21,13 @@ type VMPinningInput struct {
 	VMName string `json:"vm_name"`
 	VMPinningSettings
 }
+type VMSocketSettings struct {
+	SocketID int32 `json:"socket_id"`
+}
+type VMSocketInput struct {
+	VMName string `json:"vm_name"`
+	VMSocketSettings
+}
 type VMXMLSettings struct {
 	MachineName string `json:"machine_name,omitempty"`
 	VMXML       string `json:"vm_xml"`
@@ -200,6 +207,11 @@ func ValidateVMWrite(input any) error {
 			return errors.New("CPU core range and socket must be nonnegative and ordered")
 		}
 		return ValidateVMName(in.VMName)
+	case VMSocketInput:
+		if in.SocketID < 0 {
+			return errors.New("socket must be nonnegative")
+		}
+		return ValidateVMName(in.VMName)
 	case VMUpdateXMLInput:
 		if in.MachineName != "" {
 			if err := ValidateVMName(in.MachineName); err != nil {
@@ -342,6 +354,15 @@ func (c *Client) SetVMCPUPinning(ctx context.Context, in VMPinningInput) (json.R
 		return nil, err
 	}
 	if err := c.request(ctx, "POST", "/virsh/cpupinning/"+url.PathEscape(in.VMName)+"", in.VMPinningSettings, nil); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(`{"accepted":true}`), nil
+}
+func (c *Client) DedicateVMSocket(ctx context.Context, in VMSocketInput) (json.RawMessage, error) {
+	if err := ValidateVMWrite(in); err != nil {
+		return nil, err
+	}
+	if err := c.request(ctx, "POST", "/virsh/dedicatesocket/"+url.PathEscape(in.VMName), in.VMSocketSettings, nil); err != nil {
 		return nil, err
 	}
 	return json.RawMessage(`{"accepted":true}`), nil

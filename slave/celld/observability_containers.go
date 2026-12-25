@@ -105,6 +105,16 @@ func (m *Manager) collectContainers(parent context.Context, sn *pb.ObservationSn
 			}
 			if e == nil && json.Unmarshal(raw, &stats) == nil {
 				w.MemoryBytes = &stats.Memory.Usage
+				// one-shot leaves precpu_stats empty; diff against our last sample.
+				if stats.Previous.System == 0 {
+					prev, ok := m.observations.containerCPU[c.ID]
+					if ok {
+						stats.Previous.Usage.Total, stats.Previous.System = prev[0], prev[1]
+					} else {
+						stats.Previous.System = stats.CPU.System // no baseline yet
+					}
+				}
+				m.observations.containerCPU[c.ID] = [2]uint64{stats.CPU.Usage.Total, stats.CPU.System}
 				if stats.CPU.System > stats.Previous.System && stats.CPU.Usage.Total >= stats.Previous.Usage.Total && stats.CPU.Online > 0 {
 					v := float64(stats.CPU.Usage.Total-stats.Previous.Usage.Total) / float64(stats.CPU.System-stats.Previous.System) * float64(stats.CPU.Online) * 100
 					w.CpuPercent = &v
@@ -169,6 +179,7 @@ func (m *Manager) collectContainers(parent context.Context, sn *pb.ObservationSn
 	for id := range m.observations.containerSince {
 		if !seenIDs[id] {
 			delete(m.observations.containerSince, id)
+			delete(m.observations.containerCPU, id)
 			delete(m.observations.containerSeen, id)
 		}
 	}

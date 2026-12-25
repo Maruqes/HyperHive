@@ -223,7 +223,7 @@ func SetHugePages(vmName string, enable bool) error {
 		return fmt.Errorf("vm %s must be shut off before editing hugepages settings (current state: %s)", vmName, domainStateToString(state).String())
 	}
 
-	originalXML, err := getDomainXMLInactiveOrCurrent(dom)
+	originalXML, err := getDomainDefinitionXML(dom)
 	if err != nil {
 		return err
 	}

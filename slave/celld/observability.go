@@ -37,6 +37,7 @@ type observationBuffer struct {
 	secrets         []string
 	containerSeen   map[string]map[string]bool
 	containerSince  map[string]string
+	containerCPU    map[string][2]uint64 // previous total and system usage
 }
 
 func observationID() string {
@@ -47,7 +48,7 @@ func observationID() string {
 	return hex.EncodeToString(b)
 }
 func newObservations() *observationBuffer {
-	return &observationBuffer{changed: make(chan struct{}), disabled: os.Getenv("CELLD_OBSERVABILITY") == "0", generation: observationID(), containerSeen: map[string]map[string]bool{}, containerSince: map[string]string{}}
+	return &observationBuffer{changed: make(chan struct{}), disabled: os.Getenv("CELLD_OBSERVABILITY") == "0", generation: observationID(), containerSeen: map[string]map[string]bool{}, containerSince: map[string]string{}, containerCPU: map[string][2]uint64{}}
 }
 func (o *observationBuffer) add(r *pb.ObservationRecord) {
 	if o.disabled {

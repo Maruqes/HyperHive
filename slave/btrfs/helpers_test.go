@@ -32,3 +32,22 @@ func TestParseBoolJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestMountHelpers(t *testing.T) {
+	if got := firstMountTarget("/mnt/pool\n/mnt/512SvMan/shared/x\n"); got != "/mnt/pool" {
+		t.Fatalf("firstMountTarget = %q", got)
+	}
+	if got := unescapeMountField(`/mnt/my\040pool`); got != "/mnt/my pool" {
+		t.Fatalf("unescapeMountField = %q", got)
+	}
+	if _, err := GetMountPointFromUUID(" "); err == nil {
+		t.Fatal("empty uuid accepted")
+	}
+	var info FilesystemDF
+	if err := json.Unmarshal([]byte(`{"filesystem-df":[{"bg-type":"Data","bg-profile":"single","total":100},{"bg-type":"Metadata","bg-profile":"DUP","total":10}]}`), &info); err != nil {
+		t.Fatal(err)
+	}
+	if got := extractMetadataProfile(&info); got != "dup" {
+		t.Fatalf("metadata profile = %q", got)
+	}
+}

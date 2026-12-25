@@ -24,6 +24,8 @@ import (
 	protoExtra "github.com/Maruqes/512SvMan/api/proto/extra"
 	grpcVirsh "github.com/Maruqes/512SvMan/api/proto/virsh"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/Maruqes/512SvMan/logger"
@@ -173,8 +175,19 @@ func (v *VirshService) GetCpuDisableFeatures(conns []string) (string, error) {
 	return baselineXML, nil
 }
 
+// validateVMName rejects names that would escape the per-VM folder on a share.
+func validateVMName(name string) error {
+	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
+		return fmt.Errorf("invalid VM name %q", name)
+	}
+	return nil
+}
+
 // vmReq.MachineName, vmReq.Name, vmReq.Memory, vmReq.Vcpu, vmReq.NfsShareId, vmReq.DiskSizeGB, vmReq.IsoID, vmReq.Network, vmReq.VNCPassword
 func (v *VirshService) CreateVM(ctx context.Context, machine_name string, name string, memory int32, vcpu int32, nfsShareId int, diskSizeGB int32, isoID int, network string, VNCPassword string, cpuXML string, autoStart bool, isWindows bool, templateID int) error {
+	if err := validateVMName(name); err != nil {
+		return err
+	}
 
 	exists, err := virsh.DoesVMExist(name)
 	if err != nil {
@@ -409,6 +422,15 @@ func (v *VirshService) MigrateVm(ctx context.Context, originMachine string, dest
 		return logErr(err)
 	}
 
+	// Live migration carries the domain XML as is, so these CPU and NUMA node numbers would hit the wrong hardware.
+	pinning, err := virsh.GetCPUPinningGRPC(originConn.Connection, vmName)
+	if err != nil {
+		return logErr(fmt.Errorf("failed to check CPU pinning of VM %s before migration: %w", vmName, err))
+	}
+	if pinning.SocketDedicated || pinning.MemoryNodeset != "" {
+		return logErr(fmt.Errorf("VM %s has a dedicated socket or memory bound to a NUMA node of %s; shut it down and remove its CPU pinning before live migration", vmName, originMachine))
+	}
+
 	go func() {
 		ctxTimeout, cancel := context.WithTimeout(context.Background(), longTaskTimeout)
 		defer cancel()
@@ -610,10 +632,10 @@ func (v *VirshService) StartVM(ctx context.Context, name string) error {
 		vm, err := virsh.GetVmByName(conn, &grpcVirsh.GetVmByNameRequest{Name: name})
 		if err == nil && vm != nil {
 			//found the vm
-			err = virsh.StartVm(ctx, conn, vm)
-			if err == nil {
-				return nil
+			if err := virsh.StartVm(ctx, conn, vm); err != nil {
+				return fmt.Errorf("failed to start VM %s: %w", name, err)
 			}
+			return nil
 		}
 	}
 	return fmt.Errorf("failed to find VM %s on any machine", name)
@@ -807,7 +829,7 @@ func (v *VirshService) GetAllVmsByOnNfsShare(ctx context.Context, nfsSharePathTa
 	var vmsOnShare []VmType
 	//if vm include in nfsShareId
 	for _, vm := range allVms {
-		if strings.Contains(vm.DiskPath, nfsSharePathTarget) {
+		if onShare(vm.DiskPath, nfsSharePathTarget) {
 			vmsOnShare = append(vmsOnShare, vm)
 		}
 	}
@@ -1802,18 +1824,19 @@ func (v *VirshService) startAutoStartVms(ctx context.Context, machineFilter stri
 				return err
 			}
 
+			// Counted before the connection check, or a host that stays down blocks every later VM.
+			tries++
+			if tries == maxTries {
+				logger.Error("Tried to start vm " + vm.Name + " " + fmt.Sprintf("%d", maxTries) + " times without success")
+				break
+			}
+
 			//getting conn
 			conn := protocol.GetConnectionByMachineName(vm.MachineName)
 			if conn == nil || conn.Connection == nil {
 				logger.Error("wtf how is not conn and found vm autostart bug wtfwtf")
 				time.Sleep(baseWaitTime)
 				continue
-			}
-
-			tries++
-			if tries == maxTries {
-				logger.Error("Tried to start vm " + vm.Name + " " + fmt.Sprintf("%d", maxTries) + " times without success")
-				break
 			}
 
 			diskPath := strings.TrimSpace(vm.DiskPath)
@@ -1879,6 +1902,17 @@ func (v *VirshService) isVmLive(ctx context.Context, vmName string) (bool, error
 	return liveQuestion, nil
 }
 
+func requireUnchangedFile(path string, before os.FileInfo) error {
+	after, err := os.Stat(path)
+	if err != nil {
+		return fmt.Errorf("stat %s: %w", path, err)
+	}
+	if after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) {
+		return fmt.Errorf("%s changed during the copy", path)
+	}
+	return nil
+}
+
 func (v *VirshService) MoveDisk(ctx context.Context, vmName string, nfsId int, newName string, templateID int) error {
 	logErr := func(e error) error {
 		logger.Error(e.Error())
@@ -1912,6 +1946,10 @@ func (v *VirshService) MoveDisk(ctx context.Context, vmName string, nfsId int, n
 
 	if vm.State != grpcVirsh.VmState_SHUTOFF {
 		return logErr(fmt.Errorf("vm %s needs to be shutdown", vmName))
+	}
+	// The source VM is deleted at the end, together with its TPM state.
+	if err := refuseVTPM(vm); err != nil {
+		return logErr(err)
 	}
 	vmNfs, err := v.GetNfsByVM(ctx, vm)
 	if err != nil {
@@ -1967,12 +2005,27 @@ func (v *VirshService) MoveDisk(ctx context.Context, vmName string, nfsId int, n
 		defer cancel()
 
 		err := func() error {
+			before, err := os.Stat(vm.DiskPath)
+			if err != nil {
+				_ = os.RemoveAll(filepath.Dir(finalFile))
+				return fmt.Errorf("stat source disk: %w", err)
+			}
 			if err := copyFile(taskCtx, vm.DiskPath, finalFile, newName); err != nil {
+				_ = os.RemoveAll(filepath.Dir(finalFile))
 				return fmt.Errorf("copy disk: %w", err)
 			}
 
 			if err := v.ColdMigrateVm(taskCtx, vm.MachineName, &coldMigr, templateID); err != nil {
 				return fmt.Errorf("ColdMigrateVm: %w", err)
+			}
+
+			// Never delete a source that ran after (or during) the copy.
+			source, err := v.GetVmByName(vmName)
+			if err != nil || source == nil || source.State != grpcVirsh.VmState_SHUTOFF {
+				return fmt.Errorf("source VM %s is not confirmed shut off; kept it next to %s", vmName, newName)
+			}
+			if err := requireUnchangedFile(vm.DiskPath, before); err != nil {
+				return fmt.Errorf("kept source VM %s next to %s: %w", vmName, newName, err)
 			}
 
 			if err := v.DeleteVM(taskCtx, vmName); err != nil {
@@ -2154,32 +2207,9 @@ func (v *VirshService) CloneVM(ctx context.Context, vmName string, newName strin
 		defer cancel()
 
 		err := func() error {
-			if vm.State != grpcVirsh.VmState_SHUTOFF {
-				conn := protocol.GetConnectionByMachineName(vm.MachineName)
-				if conn == nil || conn.Connection == nil {
-					return fmt.Errorf("conn of vm is nil should not happen")
-				}
-
-				logger.Info("Frezzing")
-				if err := virsh.FreezeDisk(conn.Connection, vm); err != nil {
-					return err
-				}
-
-				defer func() {
-					logger.Info("UnFrezzing")
-					if err := virsh.UnFreezeDisk(conn.Connection, vm); err != nil {
-						logger.Error("Cannot unfreeze machine " + vm.Name)
-					}
-				}()
-
-				logger.Info("Copying")
-				if err := copyFile(taskCtx, vm.DiskPath, finalFile, vmName); err != nil {
-					return err
-				}
-			} else {
-				if err := copyFile(taskCtx, vm.DiskPath, finalFile, vmName); err != nil {
-					return err
-				}
+			if err := copyVMDisk(taskCtx, vm, finalFile, vmName); err != nil {
+				_ = os.RemoveAll(filepath.Dir(finalFile))
+				return err
 			}
 
 			if err := v.ColdMigrateVm(taskCtx, destinationMachine, &coldMigr, templateID); err != nil {
@@ -2225,6 +2255,35 @@ func (v *VirshService) SetCPUPinning(vmName string, rangeStart, rangeEnd int32, 
 		})
 		if err != nil {
 			return fmt.Errorf("failed to apply CPU pinning to VM %s: %v", vmName, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("failed to find VM %s on any machine", vmName)
+}
+
+// DedicateSocket gives the VM every isolated core of one host socket. The slave checks all preconditions.
+func (v *VirshService) DedicateSocket(vmName string, socketID int32) error {
+	exists, err := virsh.DoesVMExist(vmName)
+	if err != nil {
+		return fmt.Errorf("error checking if VM exists: %v", err)
+	}
+	if !exists {
+		return fmt.Errorf("a VM with the name %s does not exist", vmName)
+	}
+
+	con := protocol.GetAllGRPCConnections()
+	for _, conn := range con {
+		vm, err := virsh.GetVmByName(conn, &grpcVirsh.GetVmByNameRequest{Name: vmName})
+		if err != nil || vm == nil {
+			continue
+		}
+
+		err = virsh.DedicateSocketGRPC(conn, vmName, socketID)
+		if status.Code(err) == codes.Unimplemented {
+			return fmt.Errorf("machine %s does not support dedicating a socket; update the slave on %s", vm.MachineName, vm.MachineName)
+		}
+		if err != nil {
+			return fmt.Errorf("failed to dedicate socket %d to VM %s: %s", socketID, vmName, status.Convert(err).Message())
 		}
 		return nil
 	}

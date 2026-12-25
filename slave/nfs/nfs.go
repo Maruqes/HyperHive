@@ -98,6 +98,31 @@ var (
 	nfsOpts      []string
 )
 
+// targetLocks serialises mount/unmount per target, so the monitor or a pending
+// retry cannot remount a share while (or after) it is being unmounted.
+var targetLocks sync.Map
+
+var mountOnce = mountSharedFolderOnce
+
+func lockTarget(target string) func() {
+	value, _ := targetLocks.LoadOrStore(normalizeMountTarget(target), &sync.Mutex{})
+	mu := value.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func isTracked(target string) bool {
+	target = normalizeMountTarget(target)
+	CurrentMountsLock.RLock()
+	defer CurrentMountsLock.RUnlock()
+	for _, m := range CurrentMounts {
+		if normalizeMountTarget(m.Target) == target {
+			return true
+		}
+	}
+	return false
+}
+
 type mountRetryState struct {
 	attempts int
 	timer    *time.Timer
@@ -586,40 +611,43 @@ func MonitorMounts() {
 			if strings.TrimSpace(mount.Target) == "" {
 				continue
 			}
-
-			// Check if is mounted
-			if !isMounted(mount.Target) {
-				logger.Warn("NFS mount lost, attempting to remount:", mount.Target)
-				success := false
-				var lastErr error
-
-				for attempt := 1; attempt <= monitorFailureThreshold; attempt++ {
-					logger.Info("Remount attempt", "attempt", attempt, "of", monitorFailureThreshold, "target", mount.Target)
-
-					lastErr = mountSharedFolderOnce(mount)
-					if lastErr == nil {
-						success = true
-						logger.Info("Successfully remounted NFS share on attempt", attempt, ":", mount.Target)
-						break
-					}
-
-					logger.Warn("Remount attempt failed:", "attempt", attempt, "target", mount.Target, "error", lastErr)
-
-					// Don't sleep after last attempt
-					if attempt < monitorFailureThreshold {
-						time.Sleep(monitorInterval)
-					}
-				}
-
-				if !success {
-					logger.Errorf("Failed to remount NFS share after %d attempts: %s (last error: %v)", monitorFailureThreshold, mount.Target, lastErr)
-					scheduleMountRetry(mount, lastErr, "monitor remount failed")
-					// Remove from CurrentMounts to avoid constant retry spam until the backoff kicks in
-					untrackMount(mount.Target)
-				}
-			}
+			checkTrackedMount(mount)
 		}
 	}
+}
+
+func checkTrackedMount(mount FolderMount) {
+	defer lockTarget(mount.Target)()
+
+	// The share may have been unmounted since the snapshot was taken.
+	if !isTracked(mount.Target) || isMounted(mount.Target) {
+		return
+	}
+
+	logger.Warn("NFS mount lost, attempting to remount:", mount.Target)
+	var lastErr error
+
+	for attempt := 1; attempt <= monitorFailureThreshold; attempt++ {
+		logger.Info("Remount attempt", "attempt", attempt, "of", monitorFailureThreshold, "target", mount.Target)
+
+		lastErr = mountOnce(mount)
+		if lastErr == nil {
+			logger.Info("Successfully remounted NFS share on attempt", attempt, ":", mount.Target)
+			return
+		}
+
+		logger.Warn("Remount attempt failed:", "attempt", attempt, "target", mount.Target, "error", lastErr)
+
+		// Don't sleep after last attempt
+		if attempt < monitorFailureThreshold {
+			time.Sleep(monitorInterval)
+		}
+	}
+
+	logger.Errorf("Failed to remount NFS share after %d attempts: %s (last error: %v)", monitorFailureThreshold, mount.Target, lastErr)
+	scheduleMountRetry(mount, lastErr, "monitor remount failed")
+	// Remove from CurrentMounts to avoid constant retry spam until the backoff kicks in
+	untrackMount(mount.Target)
 }
 
 // scheduleMountRetry backs off failed mounts to avoid busy loops and keep trying until success.
@@ -649,6 +677,9 @@ func scheduleMountRetry(folder FolderMount, err error, reason string) {
 }
 
 func runMountRetry(folder FolderMount, target string) {
+	// Locked before reading the state: an unmount in progress cancels it first.
+	defer lockTarget(target)()
+
 	retryStateMu.Lock()
 	state, ok := retryStates[target]
 	if !ok {
@@ -660,7 +691,7 @@ func runMountRetry(folder FolderMount, target string) {
 	attempt := state.attempts
 	retryStateMu.Unlock()
 
-	if err := mountSharedFolderOnce(folder); err != nil {
+	if err := mountOnce(folder); err != nil {
 		logger.Errorf("Mount retry attempt %d failed for %s -> %s: %v", attempt, folder.Source, target, err)
 		retryStateMu.Lock()
 		if st, still := retryStates[target]; still {
@@ -898,8 +929,9 @@ func IsSafePath(path string) error {
 		return errors.New("path must be absolute")
 	}
 
-	// Reject any non-ASCII or control/shell-unsafe ASCII characters.
-	for _, r := range clean {
+	// Reject any non-ASCII or control/shell-unsafe ASCII characters. Callers use
+	// the raw string, so check it: Clean would drop "bad/.." segments.
+	for _, r := range path {
 		switch {
 		case r < 32 || r == 127: // control chars + DEL
 			return fmt.Errorf("control or non-printable char detected: U+%04X", r)
@@ -911,7 +943,7 @@ func IsSafePath(path string) error {
 	}
 
 	// Split into directory components (NOT SplitList)
-	parts := strings.Split(clean, string(os.PathSeparator))
+	parts := strings.Split(path, string(os.PathSeparator))
 	for _, part := range parts {
 		if part == "" || part == "." || part == ".." {
 			continue
@@ -1375,7 +1407,8 @@ func mountLocalFolder(folder FolderMount) error {
 
 // MountSharedFolder wraps the actual mount logic with retry scheduling.
 func MountSharedFolder(folder FolderMount) error {
-	err := mountSharedFolderOnce(folder)
+	defer lockTarget(folder.Target)()
+	err := mountOnce(folder)
 	if err != nil {
 		logger.Errorf("MountSharedFolder failed for %s -> %s: %v", strings.TrimSpace(folder.Source), strings.TrimSpace(folder.Target), err)
 		if strings.TrimSpace(folder.Source) != "" && strings.TrimSpace(folder.Target) != "" {
@@ -1558,6 +1591,7 @@ func UnmountSharedFolder(folder FolderMount) error {
 	if target == "" {
 		return fmt.Errorf("target is required")
 	}
+	defer lockTarget(target)()
 
 	// Check if in /proc/mounts (more reliable than isMounted for unmount operations)
 	if !isTargetInProcMounts(target) {
@@ -1584,8 +1618,8 @@ func UnmountSharedFolder(folder FolderMount) error {
 
 	// Wait for unmount to complete with timeout
 	if !waitForUnmount(target, 10*time.Second) {
-		logger.Warn("mount still present in /proc/mounts after unmount attempts", "target", target)
-		// Don't return error for lazy unmount - it will complete eventually
+		// A successful lazy unmount leaves /proc/mounts at once, so this is a failure.
+		return fmt.Errorf("target is still mounted after unmount attempts: %s", target)
 	}
 
 	logger.Info("NFS share unmounted: " + target)
@@ -1764,6 +1798,16 @@ func downloadFile(ctx context.Context, url, destPath string) (err error) {
 		ctx = context.Background()
 	}
 
+	// The destination did not exist, so a failed download's partial file is ours;
+	// leaving it would make every retry fail with "file already exists".
+	defer func() {
+		if err != nil {
+			if rmErr := os.Remove(destPath); rmErr != nil && !os.IsNotExist(rmErr) {
+				logger.Warn("failed to remove partial download", "dest", destPath, "error", rmErr)
+			}
+		}
+	}()
+
 	client := grab.NewClient()
 	client.HTTPClient = fastHTTPClient()
 
@@ -1792,6 +1836,7 @@ func downloadFile(ctx context.Context, url, destPath string) (err error) {
 	for {
 		select {
 		case <-ctx.Done():
+			<-resp.Done // the writer must stop before the partial file is removed
 			fmt.Fprintln(os.Stderr, "Download canceled")
 			return ctx.Err()
 		case <-t.C:
@@ -1824,6 +1869,9 @@ func DownloadISO(ctx context.Context, url, isoName, downloadFolder string) (stri
 	}
 	if downloadFolder == "" {
 		return "", fmt.Errorf("downloadFolder is required")
+	}
+	if isoName != filepath.Base(isoName) || isoName == "." || isoName == ".." {
+		return "", fmt.Errorf("invalid isoName %q: must be a plain file name", isoName)
 	}
 
 	if err := IsSafePath(downloadFolder); err != nil {

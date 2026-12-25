@@ -15,6 +15,9 @@ import (
 
 type SmartDiskService struct{}
 
+// scheduledTestStartTimeout covers smartctl spinning up a sleeping disk before it starts a test.
+const scheduledTestStartTimeout = time.Minute
+
 func (s *SmartDiskService) GetSmartInfo(ctx context.Context, machineName, device string) (*smartdiskGrpc.SmartDiskInfo, error) {
 	if device == "" {
 		return nil, fmt.Errorf("device parameter is required")
@@ -200,7 +203,7 @@ func (s *SmartDiskService) runSchedule(now time.Time, sch db.SmartDiskSchedule) 
 		protoType = smartdiskGrpc.SelfTestType_SELF_TEST_TYPE_SHORT
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), scheduledTestStartTimeout)
 	defer cancel()
 
 	_, err := smartdisk.RunSelfTest(ctx, conn.Connection, &smartdiskGrpc.SelfTestRequest{

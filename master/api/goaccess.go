@@ -230,6 +230,7 @@ func ensureGoAccessRunning(ctx context.Context, workDir string) error {
 		"--real-time-html",         // Enable real-time WebSocket mode
 		"--ws-url=" + wsURL,        // WebSocket URL for clients (uses MAIN_LINK + /ws_goaccess)
 		"--port=" + goAccessWSPort, // Internal WebSocket port for GoAccess
+		"--addr=127.0.0.1",         // Only the authenticated proxy route may reach it
 		"--log-format=" + logFormat,
 		"--geoip-database=" + geoIPDBPath,
 		"-o", outputPath,
@@ -277,13 +278,17 @@ func ensureGoAccessRunning(ctx context.Context, workDir string) error {
 	}
 
 	// Monitor the process in background
+	cmd := goAccessCmd
 	go func() {
-		goAccessCmd.Wait()
+		cmd.Wait()
 		if logWriter != nil {
 			logWriter.Close()
 		}
 		goAccessMu.Lock()
-		goAccessRunning = false
+		// A killed predecessor must not mark its replacement as stopped.
+		if goAccessCmd == cmd {
+			goAccessRunning = false
+		}
 		goAccessMu.Unlock()
 
 		// Auto-restart after delay
@@ -547,6 +552,9 @@ func downloadGeoIPDatabase(ctx context.Context, workDir string) (string, error) 
 		url.QueryEscape(key),
 	)
 
+	// Bounded: callers hold goAccessMu while downloading.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("construct GeoIP download request: %w", err)
@@ -554,6 +562,11 @@ func downloadGeoIPDatabase(ctx context.Context, workDir string) (string, error) 
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
+		// url.Error repeats the URL, which carries the license key.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
 		return "", fmt.Errorf("download GeoIP database: %w", err)
 	}
 	defer resp.Body.Close()

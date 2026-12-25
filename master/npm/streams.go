@@ -64,7 +64,7 @@ func rawCreateStream(baseURL, token string, p Stream) (int, error) {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return 0, fmt.Errorf("create stream failed (%d): %s", resp.StatusCode, respBody)
+		return 0, npmStatusError(resp.StatusCode, fmt.Errorf("create stream failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	//print body
@@ -105,7 +105,7 @@ func rawEditStream(baseURL, token string, p Stream) error {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return fmt.Errorf("edit stream failed (%d): %s", resp.StatusCode, respBody)
+		return npmStatusError(resp.StatusCode, fmt.Errorf("edit stream failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	return nil
@@ -135,7 +135,7 @@ func rawEnableStream(baseURL, token string, id int) error {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return fmt.Errorf("enable stream failed (%d): %s", resp.StatusCode, respBody)
+		return npmStatusError(resp.StatusCode, fmt.Errorf("enable stream failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	return nil
@@ -150,7 +150,7 @@ func rawDisableStream(baseURL, token string, id int) error {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return fmt.Errorf("disable stream failed (%d): %s", resp.StatusCode, respBody)
+		return npmStatusError(resp.StatusCode, fmt.Errorf("disable stream failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	return nil

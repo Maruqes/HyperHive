@@ -104,7 +104,7 @@ func Setup() error {
 		SPRITE_MAX = max
 	}
 
-	if PingInterval == 0 {
+	if PingInterval <= 0 {
 		PingInterval = 15 //default 15 seconds
 	}
 	if Mode != "dev" {

@@ -15,8 +15,10 @@ import (
 )
 
 func GetCPUInfo(conn *grpc.ClientConn, empty *infoGrpc.Empty) (*infoGrpc.CPUCoreInfo, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
 	client := infoGrpc.NewInfoClient(conn)
-	return client.GetCPUInfo(context.Background(), empty)
+	return client.GetCPUInfo(ctx, empty)
 }
 
 func GetCPUInfoCtx(ctx context.Context, conn *grpc.ClientConn, empty *infoGrpc.Empty) (*infoGrpc.CPUCoreInfo, error) {
@@ -35,17 +37,23 @@ func GetPowerHardware(ctx context.Context, conn *grpc.ClientConn) (*infoGrpc.Pow
 }
 
 func GetMemSummary(conn *grpc.ClientConn, empty *infoGrpc.Empty) (*infoGrpc.MemSummary, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
 	client := infoGrpc.NewInfoClient(conn)
-	return client.GetMemSummary(context.Background(), empty)
+	return client.GetMemSummary(ctx, empty)
 }
 
 func GetDiskSummary(conn *grpc.ClientConn, empty *infoGrpc.Empty) (*infoGrpc.DiskSummary, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
 	client := infoGrpc.NewInfoClient(conn)
-	return client.GetDiskSummary(context.Background(), empty)
+	return client.GetDiskSummary(ctx, empty)
 }
 
 func GetNetworkSummary(conn *grpc.ClientConn, empty *infoGrpc.Empty) (*infoGrpc.NetworkSummary, error) {
-	return GetNetworkSummaryCtx(context.Background(), conn, empty)
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
+	return GetNetworkSummaryCtx(ctx, conn, empty)
 }
 
 func GetNetworkSummaryCtx(ctx context.Context, conn *grpc.ClientConn, empty *infoGrpc.Empty) (*infoGrpc.NetworkSummary, error) {
@@ -54,23 +62,31 @@ func GetNetworkSummaryCtx(ctx context.Context, conn *grpc.ClientConn, empty *inf
 }
 
 func GetProcesses(conn *grpc.ClientConn, empty *infoGrpc.Empty) (*infoGrpc.ProcessList, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
 	client := infoGrpc.NewInfoClient(conn)
-	return client.GetProcesses(context.Background(), empty)
+	return client.GetProcesses(ctx, empty)
 }
 
 func GetProcessByPID(conn *grpc.ClientConn, req *infoGrpc.ProcessPIDRequest) (*infoGrpc.ProcessStruct, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
 	client := infoGrpc.NewInfoClient(conn)
-	return client.GetProcessByPID(context.Background(), req)
+	return client.GetProcessByPID(ctx, req)
 }
 
 func KillProcess(conn *grpc.ClientConn, req *infoGrpc.ProcessPIDRequest) (*infoGrpc.Ok, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
 	client := infoGrpc.NewInfoClient(conn)
-	return client.KillProcess(context.Background(), req)
+	return client.KillProcess(ctx, req)
 }
 
 func TerminateProcess(conn *grpc.ClientConn, req *infoGrpc.ProcessPIDRequest) (*infoGrpc.Ok, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), metricsInfoTimeout)
+	defer cancel()
 	client := infoGrpc.NewInfoClient(conn)
-	return client.TerminateProcess(context.Background(), req)
+	return client.TerminateProcess(ctx, req)
 }
 
 func StressCPU(ctx context.Context, conn *grpc.ClientConn, params *infoGrpc.StressCPUParams) (*infoGrpc.Empty, error) {

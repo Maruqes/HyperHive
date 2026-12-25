@@ -135,7 +135,7 @@ func rawCreateProxy(baseURL, token string, p Proxy) (int, error) {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return 0, fmt.Errorf("create proxy failed (%d): %s", resp.StatusCode, respBody)
+		return 0, npmStatusError(resp.StatusCode, fmt.Errorf("create proxy failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	//print body
@@ -189,7 +189,7 @@ func rawEditProxy(baseURL, token string, p Proxy) error {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return fmt.Errorf("edit proxy failed (%d): %s", resp.StatusCode, respBody)
+		return npmStatusError(resp.StatusCode, fmt.Errorf("edit proxy failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	return nil
@@ -205,7 +205,7 @@ func rawDisableProxy(baseURL, token string, id int) error {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return fmt.Errorf("disable proxy failed (%d): %s", resp.StatusCode, respBody)
+		return npmStatusError(resp.StatusCode, fmt.Errorf("disable proxy failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	return nil
@@ -220,7 +220,7 @@ func rawEnableProxy(baseURL, token string, id int) error {
 
 	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 && resp.StatusCode != 201 {
-		return fmt.Errorf("enable proxy failed (%d): %s", resp.StatusCode, respBody)
+		return npmStatusError(resp.StatusCode, fmt.Errorf("enable proxy failed (%d): %s", resp.StatusCode, respBody))
 	}
 
 	return nil

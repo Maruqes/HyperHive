@@ -1,7 +1,7 @@
 # HyperHive MCP
 
 Use HyperHive through named MCP tools. The master serves **Streamable HTTP** on
-its API listener; standalone stdio shares the same 137-tool registry.
+its API listener; standalone stdio shares the same 140-tool registry.
 
 ## API coverage
 
@@ -9,7 +9,7 @@ Last checked: **2026-10-21**, locally. Counts measure supported API endpoints.
 
 | Scope | Supported / total | Coverage |
 | --- | ---: | ---: |
-| HyperHive API | 137 / 327 | **41.90%** |
+| HyperHive API | 138 / 328 | **42.07%** |
 | NGINX | 33 / 43 | 76.74% |
 | Celld | 8 / 17 | 47.06% |
 | DNS aliases | 3 / 4 | 75.00% |
@@ -17,7 +17,7 @@ Last checked: **2026-10-21**, locally. Counts measure supported API endpoints.
 | Notification rules | 2 / 2 | 100.00% |
 | SPA management | 2 / 4 | 50.00% |
 | ISOs | 2 / 3 | 66.67% |
-| VMs, templates and disks | 64 / 83 | 77.11% |
+| VMs, templates and disks | 65 / 84 | 77.38% |
 | HH Automations | 14 / 20 | 70.00% |
 | Disk health | 2 / 3 | 66.67% |
 | Network graph | 1 / 1 | 100.00% |

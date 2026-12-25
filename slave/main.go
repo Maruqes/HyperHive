@@ -442,7 +442,8 @@ func set_host_uuid_source() error {
 		text += `host_uuid_source = "machine-id"` + "\n"
 	}
 
-	reHost := regexp.MustCompile(`(?m)^\s*host_uuid\s*=.*$`)
+	// [ \t] and not \s: \s spans newlines, so "# " would land on a preceding blank line.
+	reHost := regexp.MustCompile(`(?m)^[ \t]*host_uuid\s*=.*$`)
 	text = reHost.ReplaceAllStringFunc(text, func(line string) string {
 		trim := strings.TrimSpace(line)
 		if strings.HasPrefix(trim, "#") {
@@ -544,7 +545,8 @@ func ensureVirtioISO() (destPath string, err error) {
 		}
 		defer os.Remove(tmpFile.Name())
 
-		resp, err := http.Get(virtioISOURL)
+		// Generous bound for a large ISO; without one a stalled server hangs startup forever.
+		resp, err := (&http.Client{Timeout: 2 * time.Hour}).Get(virtioISOURL)
 		if err != nil {
 			return "", fmt.Errorf("download virtio iso: %w", err)
 		}
@@ -649,26 +651,13 @@ func ensureVirtioISO() (destPath string, err error) {
 	// Copy to libvirt directory if needed
 	if needDownload || errors.Is(destErr, os.ErrNotExist) {
 		logger.Info("Copying VirtIO ISO to libvirt boot directory")
-		srcFile, err := os.Open(target)
-		if err != nil {
-			return "", fmt.Errorf("open virtio iso for copy: %w", err)
-		}
-		defer srcFile.Close()
-
-		destFile, err := os.Create(dest)
-		if err != nil {
-			return "", fmt.Errorf("create virtio iso at libvirt dir: %w", err)
-		}
-
-		if _, err := io.Copy(destFile, srcFile); err != nil {
-			destFile.Close()
+		// Rename into place: a partial copy would pass the next start's up-to-date check.
+		if err := copyFile(target, dest+".tmp"); err != nil {
+			_ = os.Remove(dest + ".tmp")
 			return "", fmt.Errorf("copy virtio iso to libvirt dir: %w", err)
 		}
-		if err := destFile.Close(); err != nil {
-			return "", fmt.Errorf("finalize virtio iso at libvirt dir: %w", err)
-		}
-		if err := os.Chmod(dest, 0o644); err != nil {
-			return "", fmt.Errorf("chmod virtio iso at libvirt dir: %w", err)
+		if err := os.Rename(dest+".tmp", dest); err != nil {
+			return "", fmt.Errorf("place virtio iso at libvirt dir: %w", err)
 		}
 		logger.Info("VirtIO ISO copied to " + dest)
 	}
@@ -688,7 +677,7 @@ type virtioRemoteInfo struct {
 }
 
 func fetchRemoteVirtioInfo() (virtioRemoteInfo, error) {
-	resp, err := http.Head(virtioISOURL)
+	resp, err := (&http.Client{Timeout: 30 * time.Second}).Head(virtioISOURL)
 	if err != nil {
 		return virtioRemoteInfo{}, err
 	}

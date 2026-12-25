@@ -171,11 +171,21 @@ func GetSmartInfoContext(ctx context.Context, device string) (*SmartDiskInfo, er
 	if resp == nil {
 		return nil, parseErr
 	}
+	// Exit bits 0 and 1 mean bad command line or device open failure. With no
+	// data as well, a summary would report a disk we never read as healthy.
+	var exitErr *exec.ExitError
+	if errors.As(parseErr, &exitErr) && exitErr.ExitCode()&3 != 0 && !resp.hasData() {
+		return nil, parseErr
+	}
 
 	return summarizeSMART(device, resp), parseErr
 }
 
 // === Helpers ===
+
+func (r *smartctlResponse) hasData() bool {
+	return r.SmartStatus != nil || r.ATASMARTAttributes != nil || r.NVMESmartHealth != nil || r.Temperature != nil
+}
 
 func runSmartctlJSON(ctx context.Context, device string) (*smartctlResponse, error) {
 	cmd := exec.CommandContext(ctx, "smartctl", "-a", "-j", device)
@@ -344,15 +354,21 @@ func extractSelfTests(resp *smartctlResponse) []SelfTestResult {
 		}
 	}
 
-	// 3) NVMe (como já tinhas)
-	if resp.NVMeSelfTestLog != nil {
-		for _, entry := range resp.NVMeSelfTestLog.Data {
+	// 3) NVMe: the running test (if any) first, then the log, newest first.
+	if log := resp.NVMeSelfTestLog; log != nil {
+		if log.CurrentOperation.Value != 0 {
 			results = append(results, SelfTestResult{
-				Type:             entry.Desc,
-				Status:           entry.Status.String,
-				Passed:           entry.Status.Passed,
-				RemainingPercent: entry.Remaining,
-				LifetimeHours:    entry.LifeTimeHours,
+				Type:             "current",
+				Status:           log.CurrentOperation.String,
+				RemainingPercent: 100 - log.CurrentCompletionPercent,
+			})
+		}
+		for _, entry := range log.Table {
+			results = append(results, SelfTestResult{
+				Type:          entry.Code.String,
+				Status:        entry.Result.String,
+				Passed:        !selfTestFailed(entry.Result.String, 0),
+				LifetimeHours: entry.PowerOnHours,
 			})
 		}
 	}
@@ -733,17 +749,20 @@ type nvmeSmartHealth struct {
 }
 
 type nvmeSelfTestLog struct {
-	Data []nvmeSelfTestEntry `json:"data"`
+	CurrentOperation         smartctlValue       `json:"current_self_test_operation"`
+	CurrentCompletionPercent int64               `json:"current_self_test_completion_percent"`
+	Table                    []nvmeSelfTestEntry `json:"table"`
+}
+
+type smartctlValue struct {
+	Value  int64  `json:"value"`
+	String string `json:"string"`
 }
 
 type nvmeSelfTestEntry struct {
-	Desc          string `json:"desc"`
-	LifeTimeHours int64  `json:"life_time_hours"`
-	Remaining     int64  `json:"remaining"`
-	Status        struct {
-		String string `json:"string"`
-		Passed bool   `json:"passed"`
-	} `json:"status"`
+	Code         smartctlValue `json:"self_test_code"`
+	Result       smartctlValue `json:"self_test_result"`
+	PowerOnHours int64         `json:"power_on_hours"`
 }
 
 // NVMeErrorEntry captures NVMe error log entries.
